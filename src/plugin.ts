@@ -6,9 +6,9 @@ import { R6RankInfobarAction } from "./actions/r6-rank-infobar";
 import { R6StatisticAction } from "./actions/r6-statistic";
 import type { GlobalSettings } from "./settings/types";
 
-// "debug" keeps diagnostics useful without recording every message payload. The
-// API key lives in global settings and must never reach the log, so the SDK's
-// "trace" level (which records raw payloads) is intentionally not used.
+// "info" keeps diagnostics useful without recording every message payload. The
+// plugin stores no credentials, but the SDK's "trace" level also logs raw
+// payloads and profile data, so it is intentionally not used.
 streamDeck.logger.setLevel("info");
 
 const statisticAction = new R6StatisticAction();

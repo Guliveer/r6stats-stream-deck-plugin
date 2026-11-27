@@ -1,5 +1,12 @@
 import type { ApiErrorKind } from "../api/errors";
-import { isGaugeMetric, METRIC_LABELS, PERIOD_LABELS, type DisplayStyle, type MetricId } from "../settings/types";
+import {
+	isGaugeMetric,
+	METRIC_LABELS,
+	PERIOD_LABELS,
+	PLAYLIST_CAPTIONS,
+	type DisplayStyle,
+	type MetricId,
+} from "../settings/types";
 import type { NormalizedKeySettings } from "../settings/types";
 import { numericMetricValue, type MetricResult, type MetricValue } from "../statistics/metrics";
 import { formatMetricValue } from "./format";
@@ -70,7 +77,10 @@ function gaugeFor(
 
 function captionFor(settings: NormalizedKeySettings): string {
 	const period = PERIOD_LABELS[settings.period];
-	return settings.playlist === "ranked" ? `${period} · RANKED` : period;
+	// The playlist matters for every filter except "all", otherwise a quick-match
+	// key looks identical to an all-playlists key.
+	const playlist = PLAYLIST_CAPTIONS[settings.playlist];
+	return playlist ? `${period} · ${playlist}` : period;
 }
 
 function stateView(
@@ -94,9 +104,9 @@ function stateView(
 function errorView(settings: NormalizedKeySettings, error: KeyErrorInfo): KeyView {
 	switch (error.kind) {
 		case "unauthorized":
-			return stateView(settings, "API KEY", "INVALID", "Check key settings", "error");
+			return stateView(settings, "ACCESS", "DENIED", "Stats.CC refused", "error");
 		case "missing_scope":
-			return stateView(settings, "API KEY", "SCOPE", "Needs profiles + matches", "error");
+			return stateView(settings, "ACCESS", "LIMITED", "Stats.CC permissions", "error");
 		case "rate_limited": {
 			const wait = error.retryAfterSeconds;
 			return stateView(

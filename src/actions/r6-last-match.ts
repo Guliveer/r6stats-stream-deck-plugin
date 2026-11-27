@@ -19,7 +19,12 @@ import type { KeyView } from "../render/view";
 import { DEFAULT_MATCH_SETTINGS, normalizeMatchSettings } from "../settings/match-settings";
 import type { LastMatchSettings, NormalizedMatchSettings } from "../settings/match-settings";
 import { effectiveRefreshSeconds, effectiveTarget, normalizeGlobalSettings } from "../settings/normalize";
-import { DEFAULT_GLOBAL_SETTINGS, type GlobalSettings, type NormalizedGlobalSettings } from "../settings/types";
+import {
+	DEFAULT_GLOBAL_SETTINGS,
+	MAX_REFRESH_SECONDS,
+	type GlobalSettings,
+	type NormalizedGlobalSettings,
+} from "../settings/types";
 import { summarizeMatch, type MatchSummary } from "../statistics/last-match";
 import { buildMatchUrl } from "../statistics/profile-links";
 import type { StatisticsService } from "../statistics/service";
@@ -42,6 +47,8 @@ interface MatchRuntime {
 	/** Marquee animation for text that does not fit the key. */
 	scrollTimer: ReturnType<typeof setInterval> | undefined;
 	scrollPhase: number;
+	/** Set when the key disappeared; late async results must not paint or animate. */
+	disposed?: boolean;
 }
 
 interface RenderOutcome {
@@ -95,6 +102,8 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 	}
 
 	override onWillDisappear(ev: WillDisappearEvent<LastMatchSettings>): void {
+		const runtime = this.runtimes.get(ev.action.id);
+		if (runtime) runtime.disposed = true;
 		this.stopTimers(ev.action.id);
 		this.runtimes.delete(ev.action.id);
 	}
@@ -222,7 +231,9 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		}
 		const interval = effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals);
 		const delaySeconds =
-			retryAfterSeconds !== undefined && retryAfterSeconds > 0 ? Math.min(retryAfterSeconds, 120) : interval;
+			retryAfterSeconds !== undefined && retryAfterSeconds > 0
+				? Math.min(retryAfterSeconds, MAX_REFRESH_SECONDS)
+				: interval;
 		runtime.timer = setTimeout(
 			() => {
 				runtime.timer = undefined;
@@ -347,7 +358,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			return retry === undefined ? { ok: false } : { ok: false, retryAfterSeconds: retry };
 		} finally {
 			runtime.busy = false;
-			if (runtime.pending) {
+			if (runtime.pending && !runtime.disposed) {
 				runtime.pending = false;
 				void this.runAndSchedule(id, false);
 			}
@@ -355,12 +366,13 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 	}
 
 	private async paint(runtime: MatchRuntime, view: KeyView): Promise<void> {
+		if (runtime.disposed) return;
 		this.stopScroll(runtime);
 		const image = toImageDataUrl(buildKeySvg(view));
 		if (image !== runtime.lastImage) {
-			runtime.lastImage = image;
 			try {
 				await runtime.action.setImage(image);
+				runtime.lastImage = image;
 			} catch (error) {
 				streamDeck.logger.debug(`Could not set key image: ${error instanceof Error ? error.message : "unknown"}`);
 			}
@@ -369,6 +381,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 	}
 
 	private startScroll(runtime: MatchRuntime, view: KeyView): void {
+		if (runtime.disposed) return;
 		runtime.scrollPhase = 0;
 		runtime.scrollTimer = setInterval(() => {
 			runtime.scrollPhase = nextScrollPhase(runtime.scrollPhase);

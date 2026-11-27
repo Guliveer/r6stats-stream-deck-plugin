@@ -307,11 +307,14 @@ export class StatisticsService {
 
 		const window = resolved.window;
 
-		const history =
+		// The metric payload and the gauge bounds are independent requests: run them
+		// together so a gauge key waits for one round trip instead of two.
+		const [history, bounds] = await Promise.all([
 			request.metric === "headshot-percentage"
-				? await this.getMatchesForWindow(request.profileId, playlistSlug, seasonSlug, window)
-				: undefined;
-		const bounds = await this.loadBounds(request, playlistSlug, currentSeasonSlug, seasonStart, config);
+				? this.getMatchesForWindow(request.profileId, playlistSlug, seasonSlug, window)
+				: Promise.resolve(undefined),
+			this.loadBounds(request, playlistSlug, currentSeasonSlug, seasonStart, config),
+		]);
 
 		if (request.metric === "headshot-percentage") {
 			const matches = history?.matches ?? [];
@@ -353,9 +356,9 @@ export class StatisticsService {
 	}
 
 	/**
-	 * Live check of the configured key and profile. Deliberately bypasses the cache
-	 * so a freshly entered key is really exercised, and touches both the `profiles`
-	 * and `matches` scopes the plugin relies on.
+	 * Live check of the configured profile. Deliberately bypasses the cache so a
+	 * freshly entered player is really exercised, and touches both the `profiles`
+	 * and `matches` endpoints the plugin relies on.
 	 */
 	async validateConfiguration(settings: NormalizedGlobalSettings): Promise<ValidationResult> {
 		const staticError = validateGlobalSettings(settings).find((issue) => issue.severity === "error");
@@ -400,11 +403,11 @@ function toValidationResult(error: unknown): ValidationResult {
 	}
 	switch (error.kind) {
 		case "unauthorized":
-			return { status: "invalid-key", message: "Stats.CC rejected this API key." };
+			return { status: "invalid-key", message: "Stats.CC refused the request (401). Try again later." };
 		case "missing_scope":
 			return {
 				status: "missing-scope",
-				message: "This key lacks the profiles or matches scope. Both are required.",
+				message: "Stats.CC denied access to this data (403). Try again later.",
 			};
 		case "not_found":
 			return { status: "profile-not-found", message: "That profile does not exist on Stats.CC." };

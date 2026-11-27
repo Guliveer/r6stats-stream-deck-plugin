@@ -3,9 +3,8 @@ import { MemoryCache } from "./cache/memory-cache";
 import { StatisticsService } from "./statistics/service";
 
 /**
- * One transport and one cache for the whole plugin, shared by the key action and the
- * Neo info bar action, so the API key, rate-limit state and in-flight requests are
- * common to every action instance.
+ * One transport and one cache for the whole plugin, shared by every action, so the
+ * rate-limit state and in-flight requests are common to every action instance.
  */
 export const sharedClient = new StatsApiClient();
 export const sharedCache = new MemoryCache();

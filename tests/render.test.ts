@@ -103,6 +103,15 @@ describe("buildKeyView", () => {
 		).toBe("negative");
 	});
 
+	it("names the playlist for every filter except all playlists", () => {
+		const quick = buildKeyView(viewInput({ settings: settings({ playlist: "quick-match" }) }));
+		expect(quick.caption).toContain("QUICK MATCH");
+		const ranked = buildKeyView(viewInput({ settings: settings({ playlist: "ranked" }) }));
+		expect(ranked.caption).toContain("RANKED");
+		const all = buildKeyView(viewInput({ settings: settings({ playlist: "all" }) }));
+		expect(all.caption).not.toContain("·");
+	});
+
 	it("renders no-data, unsupported and history-limit states distinctly", () => {
 		const noData = buildKeyView(viewInput({ metricResult: { ok: false, reason: "no-data" } }));
 		expect(noData.value).toBe("—");
@@ -118,8 +127,8 @@ describe("buildKeyView", () => {
 	});
 
 	it.each([
-		["unauthorized", "API KEY", "INVALID", "error"],
-		["missing_scope", "API KEY", "SCOPE", "error"],
+		["unauthorized", "ACCESS", "DENIED", "error"],
+		["missing_scope", "ACCESS", "LIMITED", "error"],
 		["not_found", "PROFILE", "NOT FOUND", "error"],
 		["network", "OFFLINE", "NO CONNECTION", "error"],
 		["timeout", "TIMEOUT", "STATS.CC", "error"],

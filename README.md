@@ -279,7 +279,7 @@ The gauge's automatic bounds are recomputed from the matches of the selected per
 excluding cancelled and voided matches), so both ends always describe the same time range as the key.
 
 States: `R6 STATS / SET UP`, loading (`…`), `— / No matches`, `N/A / Not ranked`,
-`N/A / History limit`, and one specific view per error (`API KEY / INVALID`, `API KEY / SCOPE`,
+`N/A / History limit`, and one specific view per error (`ACCESS / DENIED`, `ACCESS / LIMITED`,
 `PROFILE / NOT FOUND`, `RATE LIMIT / WAIT 30S`, `OFFLINE / NO CONNECTION`, `TIMEOUT / STATS.CC`,
 `STATS.CC / ERROR`, `BAD DATA / RESPONSE`). Overlong text shrinks to a minimum size and then scrolls
 inside its area, so it cannot overflow the key.
@@ -287,17 +287,16 @@ inside its area, so it cannot overflow the key.
 ## Stats.CC API notes
 
 - Base URL: `https://api.stats.cc/siege` (see [the API reference](https://api.stats.cc/siege/docs)).
-- The key is sent in the `x-api-key` header when one is configured. Stats.CC also serves anonymous
-  requests to the same routes (the browser extension ecosystem relies on that), with a lower quota,
-  so the plugin works without a key. `GET /v2/config` is fetched without a credential and cached for
-  15 minutes.
+- Requests are anonymous: the plugin has no API-key setting and sends no credential. Stats.CC serves
+  these routes anonymously for the browser-extension ecosystem, with a shared quota.
+  `GET /v2/config` is cached for 15 minutes.
 - Endpoints used: `GET /v2/config`, `GET /v2/profiles/search`, `GET /v2/profiles/{id}`,
   `GET /v2/profiles/{id}/summary`, `GET /v2/profiles/{id}/matches`.
 - Types in `src/api/types.ts` follow the published OpenAPI document (v3.32.0). Responses are validated
   structurally; a shape change produces a clear error instead of broken math.
 - Rate limits: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `Retry-After` are read
   from every response. A `429` is retried only when it asks for a wait of 2 seconds or less; otherwise
-  the key shows the wait and the next refresh is scheduled for it (capped at 2 minutes). Network
+  the key shows the wait and the next refresh is scheduled for it (capped at one hour). Network
   failures, timeouts and `5xx` responses are retried once with a short backoff.
 - Match history is keyset paginated with `before` and 20 matches per page.
 
@@ -442,7 +441,7 @@ that take validated API data. Only the action touches Stream Deck.
 
 1. Update the version in `com.guliveer.r6stats.sdPlugin/manifest.json` and `package.json`.
 2. Run the full check locally: `npm run typecheck && npm run lint && npm run format:check && npm test && npm run build`.
-3. Commit, then tag: `git tag v1.3.0 && git push origin v1.3.0`.
+3. Commit, then tag the version, for example `git tag v1.0.0 && git push origin v1.0.0`.
 4. The `Release` workflow runs the same checks, validates the plugin, packages
    `com.guliveer.r6stats.streamDeckPlugin` and attaches it to a GitHub release.
 
@@ -456,7 +455,8 @@ release when you are ready.
 
 - The only API destination is `https://api.stats.cc`. Avatar pictures come from Stats.CC's own
   `avatar_url` or, when that is absent, from Ubisoft's public avatar CDN
-  (`ubisoft-avatars.akamaized.net`) keyed by the profile id; nothing else is fetched. Profile link keys
+  (`ubisoft-avatars.akamaized.net`) keyed by the profile id; nothing else is fetched. Avatar URLs are
+  followed only over HTTPS to public hosts, never to loopback, link-local or private addresses. Profile link keys
   only hand a URL to your default browser; the plugin itself requests nothing from those sites.
 - The plugin stores no credentials: there is no API key, and only the platform, the selected profile id
   and name, the accent and the refresh interval are kept in Stream Deck's global settings.

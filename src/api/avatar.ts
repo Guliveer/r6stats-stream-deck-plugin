@@ -23,10 +23,37 @@ export interface AvatarFetchOptions {
 	now?: () => number;
 }
 
-function isHttpUrl(value: string): boolean {
+const BLOCKED_HOSTNAMES = /^(?:localhost|.*\.localhost|.*\.local|.*\.internal)$/i;
+
+/** Loopback, link-local and RFC 1918 literals: a profile payload must not probe the LAN. */
+function isPrivateHost(hostname: string): boolean {
+	const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+	if (!host || BLOCKED_HOSTNAMES.test(host)) return true;
+	const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+	if (ipv4) {
+		const [a = 0, b = 0] = ipv4.slice(1).map((part) => Number(part));
+		return (
+			a === 0 ||
+			a === 10 ||
+			a === 127 ||
+			(a === 100 && b >= 64 && b <= 127) ||
+			(a === 169 && b === 254) ||
+			(a === 172 && b >= 16 && b <= 31) ||
+			(a === 192 && b === 168)
+		);
+	}
+	if (host.startsWith("::ffff:")) return isPrivateHost(host.slice(7));
+	return host === "::1" || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host);
+}
+
+/**
+ * Avatars are only fetched over HTTPS from a public host. The URL comes from an API
+ * payload, so the plugin refuses to follow it to the machine's own network.
+ */
+function isSafeRemoteUrl(value: string): boolean {
 	try {
 		const url = new URL(value);
-		return url.protocol === "https:" || url.protocol === "http:";
+		return url.protocol === "https:" && !isPrivateHost(url.hostname);
 	} catch {
 		return false;
 	}
@@ -96,6 +123,14 @@ async function download(url: string, options: AvatarFetchOptions): Promise<strin
 			redirect: "follow",
 		});
 		if (!response.ok) return undefined;
+		// Redirects are followed, so validate where the request actually landed.
+		if (response.url) {
+			try {
+				if (isPrivateHost(new URL(response.url).hostname)) return undefined;
+			} catch {
+				return undefined;
+			}
+		}
 
 		const contentType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 
@@ -125,7 +160,7 @@ export async function fetchAvatarDataUri(
 	options: AvatarFetchOptions = {},
 ): Promise<string | undefined> {
 	const trimmed = typeof url === "string" ? url.trim() : "";
-	if (!trimmed || !isHttpUrl(trimmed)) return undefined;
+	if (!trimmed || !isSafeRemoteUrl(trimmed)) return undefined;
 
 	const now = options.now?.() ?? Date.now();
 	const cached = cache.get(trimmed);

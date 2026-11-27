@@ -11,8 +11,6 @@ import streamDeck, {
 import type { JsonValue } from "@elgato/utils";
 
 import type { StatsApiClient } from "../api/client";
-import { isStatsApiError } from "../api/errors";
-import type { RankEntity } from "../api/types";
 import { fetchProfileAvatar } from "../api/avatar";
 import { bundledIconDataUri } from "../render/bundled-icons";
 import { toImageDataUrl } from "../render/key-image";
@@ -21,13 +19,13 @@ import { normalizeLinkSettings } from "../settings/link-settings";
 import type { LinkSettings, NormalizedLinkSettings } from "../settings/link-settings";
 import { effectiveTarget, normalizeGlobalSettings } from "../settings/normalize";
 import { DEFAULT_GLOBAL_SETTINGS, type GlobalSettings, type NormalizedGlobalSettings } from "../settings/types";
-import { rankDisplayName } from "../statistics/playlists";
 import { rankIconRelativePath } from "../statistics/ranks";
 import { buildProfileUrl, LINK_SITES } from "../statistics/profile-links";
 import type { StatisticsService } from "../statistics/service";
 import { createSharedService, sharedClient } from "../shared";
 import { R6_LINK_UUID } from "./ids";
-import { parsePiRequest, type PiResponse, type ProfileSearchResult } from "./pi-messages";
+import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
+import { parsePiRequest } from "./pi-messages";
 
 /** Bundled badge used when the player is unplaced or the rank lookup failed. */
 const UNRANKED_ARTWORK = "imgs/ranks/v7-unranked.webp";
@@ -37,6 +35,8 @@ interface LinkRuntime {
 	settings: NormalizedLinkSettings;
 	lastImage: string | undefined;
 	lastTitle: string | undefined;
+	/** Set when the key disappeared; a late avatar download must not paint it. */
+	disposed?: boolean;
 }
 
 export interface R6ProfileLinkActionOptions {
@@ -79,6 +79,8 @@ export class R6ProfileLinkAction extends SingletonAction<LinkSettings> {
 	}
 
 	override onWillDisappear(ev: WillDisappearEvent<LinkSettings>): void {
+		const runtime = this.runtimes.get(ev.action.id);
+		if (runtime) runtime.disposed = true;
 		this.runtimes.delete(ev.action.id);
 	}
 
@@ -120,46 +122,19 @@ export class R6ProfileLinkAction extends SingletonAction<LinkSettings> {
 		if (!request) return;
 
 		try {
-			switch (request.event) {
-				case "context": {
-					const globals = await this.ensureGlobals(true);
-					this.respond({
-						event: "context",
-						requestId: request.requestId,
-						platform: globals.platform,
-						profileId: globals.profileId ?? null,
-						profileName: globals.profileName ?? null,
-						refreshInterval: globals.refreshInterval,
-						platforms: await this.loadPlatformOptions(),
-						accentColor: globals.accentColor,
-					});
-					return;
-				}
-
-				case "search-profiles": {
-					const results = await this.searchProfiles(request.username, request.platform);
-					this.respond({ event: "profiles", requestId: request.requestId, results });
-					return;
-				}
-
-				case "validate": {
-					const globals = await this.ensureGlobals(true);
-					const validation = await this.service.validateConfiguration(globals);
-					this.respond({ event: "validation", requestId: request.requestId, ...validation });
-					if (validation.status === "ok") await this.refreshAll();
-					return;
-				}
-
-				case "refresh": {
-					await this.paint(ev.action.id);
-					return;
-				}
-			}
+			const handled = await handleCommonPiRequest(request, {
+				service: this.service,
+				client: this.client,
+				globals: () => this.globals,
+				reloadGlobals: () => this.ensureGlobals(true),
+				applyGlobals: (raw) => this.applyGlobals(raw),
+				refreshAll: () => this.refreshAll(),
+				respond: respondToInspector,
+			});
+			if (handled) return;
+			if (request.event === "refresh") await this.paint(ev.action.id);
 		} catch (error) {
-			const kind = isStatsApiError(error) ? error.kind : "unknown";
-			const message = isStatsApiError(error) ? error.message : "Unexpected error.";
-			streamDeck.logger.warn(`Link property inspector request failed: ${message}`);
-			this.respond({ event: "error", requestId: request.requestId, message, kind });
+			respondPiError(request, error, "Profile link");
 		}
 	}
 
@@ -187,7 +162,7 @@ export class R6ProfileLinkAction extends SingletonAction<LinkSettings> {
 
 	private async paint(id: string): Promise<void> {
 		const runtime = this.runtimes.get(id);
-		if (!runtime) return;
+		if (!runtime || runtime.disposed) return;
 		const settings = runtime.settings;
 		// The plugin owns the key title: it writes the site name on every repaint, so the
 		// caption stays correct even when the site changes. The graphic is a PNG handed to
@@ -198,7 +173,9 @@ export class R6ProfileLinkAction extends SingletonAction<LinkSettings> {
 		if (target.profileId && settings.graphic === "avatar") {
 			try {
 				const profile = await this.service.getProfile(target.profileId);
+				if (runtime.disposed) return;
 				graphic = await fetchProfileAvatar(profile);
+				if (runtime.disposed) return;
 			} catch {
 				// A missing picture falls back to the site icon below.
 			}
@@ -216,56 +193,18 @@ export class R6ProfileLinkAction extends SingletonAction<LinkSettings> {
 		const site = LINK_SITES[settings.target].short;
 		const image = icon ?? toImageDataUrl(buildLinkSvg(buildLinkView(site)));
 
+		if (runtime.disposed) return;
 		try {
 			if (image !== runtime.lastImage) {
-				runtime.lastImage = image;
 				await runtime.action.setImage(image);
+				runtime.lastImage = image;
 			}
 			if (runtime.lastTitle !== site) {
-				runtime.lastTitle = site;
 				await runtime.action.setTitle(site);
+				runtime.lastTitle = site;
 			}
 		} catch (error) {
 			streamDeck.logger.debug(`Could not update the link key: ${error instanceof Error ? error.message : "unknown"}`);
 		}
-	}
-
-	private async searchProfiles(username: string, platform: string): Promise<ProfileSearchResult[]> {
-		const profiles = await this.service.searchProfiles(username, platform);
-		let ranks: Record<string, RankEntity> | undefined;
-		try {
-			ranks = (await this.service.getConfig()).ranks;
-		} catch {
-			// A missing config only costs the rank label in the search list.
-		}
-		return profiles.map((entry) => ({
-			id: entry.profile.id,
-			username: entry.profile.username,
-			platform: entry.profile.platform,
-			level: entry.profile.level,
-			rank: rankDisplayName(ranks, entry.profile.ranked_season_record?.rank) ?? null,
-		}));
-	}
-
-	private async loadPlatformOptions(): Promise<Array<{ slug: string; display: string }>> {
-		try {
-			const config = await this.service.getConfig();
-			return Object.values(config.platforms).map((platform) => ({
-				slug: platform.slug,
-				display: platform.display,
-			}));
-		} catch {
-			return [
-				{ slug: "pc", display: "PC" },
-				{ slug: "playstation", display: "PlayStation" },
-				{ slug: "xbox", display: "Xbox" },
-			];
-		}
-	}
-
-	private respond(payload: PiResponse): void {
-		void streamDeck.ui.sendToPropertyInspector(payload as unknown as JsonValue).catch(() => {
-			// No property inspector is open; nothing to deliver.
-		});
 	}
 }

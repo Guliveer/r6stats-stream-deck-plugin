@@ -29,8 +29,8 @@ export interface ApiErrorOptions {
 
 /**
  * A single error type for every transport/validation failure. `message` never
- * contains the API key: the client only ever puts request paths and API-provided
- * messages here.
+ * contains credentials: the client only ever puts the request path and the
+ * API-provided message here, never the full query string.
  */
 export class StatsApiError extends Error {
 	readonly kind: ApiErrorKind;
@@ -64,9 +64,9 @@ export function isStatsApiError(error: unknown): error is StatsApiError {
 export function describeApiError(error: StatsApiError): string {
 	switch (error.kind) {
 		case "unauthorized":
-			return "Stats.CC rejected the API key.";
+			return "Stats.CC refused the request.";
 		case "missing_scope":
-			return "API key needs the profiles and matches scopes.";
+			return "Stats.CC denied access to this data.";
 		case "rate_limited": {
 			const wait = error.retryAfterSeconds;
 			return wait && wait > 0 ? `Stats.CC rate limit reached, retrying in ${wait}s.` : "Stats.CC rate limit reached.";

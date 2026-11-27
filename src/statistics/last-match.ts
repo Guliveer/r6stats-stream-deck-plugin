@@ -174,7 +174,10 @@ export function matchLine(summary: MatchSummary, fields: readonly MatchField[], 
 	}
 	if (parts.length === 0) return "No match data";
 	const line = parts.join(" · ");
-	return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
+	// Count code points, not UTF-16 units, so an emoji is never split in half.
+	const characters = [...line];
+	if (characters.length <= limit) return line;
+	return `${characters.slice(0, Math.max(1, limit - 1)).join("")}…`;
 }
 
 /** Key caption for one match field. */

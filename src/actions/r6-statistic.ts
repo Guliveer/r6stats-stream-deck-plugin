@@ -10,9 +10,8 @@ import streamDeck, {
 } from "@elgato/streamdeck";
 import type { JsonValue } from "@elgato/utils";
 
-import { StatsApiClient } from "../api/client";
+import type { StatsApiClient } from "../api/client";
 import { isStatsApiError, type ApiErrorKind } from "../api/errors";
-import type { RankEntity } from "../api/types";
 import { bundledIconDataUri } from "../render/bundled-icons";
 import { formatCount } from "../render/format";
 import { toImageDataUrl, buildKeySvg } from "../render/key-image";
@@ -28,6 +27,7 @@ import {
 import {
 	DEFAULT_GLOBAL_SETTINGS,
 	isGaugeMetric,
+	MAX_REFRESH_SECONDS,
 	type GlobalSettings,
 	type KeySettings,
 	type MetricId,
@@ -35,11 +35,12 @@ import {
 	type NormalizedKeySettings,
 } from "../settings/types";
 import { cycledSettings } from "../settings/cycle-settings";
-import { rankDisplayName } from "../statistics/playlists";
 import { rankIconRelativePath } from "../statistics/ranks";
-import { StatisticsService } from "../statistics/service";
+import type { StatisticsService } from "../statistics/service";
+import { createSharedService, sharedClient } from "../shared";
 import { ACTION_UUID } from "./ids";
-import { parsePiRequest, type PiResponse, type ProfileSearchResult } from "./pi-messages";
+import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
+import { parsePiRequest } from "./pi-messages";
 
 const RANK_METRICS: readonly MetricId[] = ["rank", "peak-rank"];
 const UNRANKED_ARTWORK = "imgs/ranks/v7-unranked.webp";
@@ -63,6 +64,8 @@ interface ActionRuntime {
 	/** Marquee animation for text that does not fit the key. */
 	scrollTimer: ReturnType<typeof setInterval> | undefined;
 	scrollPhase: number;
+	/** Set when the key disappeared; late async results must not paint or animate. */
+	disposed?: boolean;
 }
 
 interface RenderOutcome {
@@ -94,8 +97,8 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 
 	constructor(options: R6StatisticActionOptions = {}) {
 		super();
-		this.client = options.client ?? new StatsApiClient();
-		this.service = options.service ?? new StatisticsService(this.client);
+		this.client = options.client ?? sharedClient;
+		this.service = options.service ?? createSharedService();
 	}
 
 	override async onWillAppear(ev: WillAppearEvent<KeySettings>): Promise<void> {
@@ -124,6 +127,8 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 	}
 
 	override onWillDisappear(ev: WillDisappearEvent<KeySettings>): void {
+		const runtime = this.runtimes.get(ev.action.id);
+		if (runtime) runtime.disposed = true;
 		this.stopTimer(ev.action.id);
 		this.runtimes.delete(ev.action.id);
 	}
@@ -169,53 +174,25 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		if (!request) return;
 
 		try {
-			switch (request.event) {
-				case "context": {
-					const globals = await this.ensureGlobals(true);
-					const platforms = await this.loadPlatformOptions();
-					this.respond({
-						event: "context",
-						requestId: request.requestId,
-						platform: globals.platform,
-						profileId: globals.profileId ?? null,
-						profileName: globals.profileName ?? null,
-						refreshInterval: globals.refreshInterval,
-						platforms,
-						accentColor: globals.accentColor,
-					});
-					return;
+			const handled = await handleCommonPiRequest(request, {
+				service: this.service,
+				client: this.client,
+				globals: () => this.globals,
+				reloadGlobals: () => this.ensureGlobals(true),
+				applyGlobals: (raw) => this.applyGlobals(raw),
+				refreshAll: () => this.refreshAll(),
+				respond: respondToInspector,
+			});
+			if (handled) return;
+			if (request.event === "refresh") {
+				const outcome = await this.renderKey(ev.action.id, true);
+				if (!outcome.ok) {
+					respondToInspector({ event: "error", message: "Refresh failed. Check the key for details." });
 				}
-
-				case "search-profiles": {
-					const results = await this.searchProfiles(request.username, request.platform);
-					this.respond({ event: "profiles", requestId: request.requestId, results });
-					return;
-				}
-
-				case "validate": {
-					const globals = await this.ensureGlobals(true);
-					const validation = await this.service.validateConfiguration(globals);
-					this.respond({ event: "validation", requestId: request.requestId, ...validation });
-					if (validation.status === "ok") {
-						await this.refreshAll();
-					}
-					return;
-				}
-
-				case "refresh": {
-					const outcome = await this.renderKey(ev.action.id, true);
-					if (!outcome.ok) {
-						this.respond({ event: "error", message: "Refresh failed. Check the key for details." });
-					}
-					this.schedule(ev.action.id, outcome.retryAfterSeconds);
-					return;
-				}
+				this.schedule(ev.action.id, outcome.retryAfterSeconds);
 			}
 		} catch (error) {
-			const kind = isStatsApiError(error) ? error.kind : "unknown";
-			const message = isStatsApiError(error) ? error.message : "Unexpected error.";
-			streamDeck.logger.warn(`Property inspector request failed: ${message}`);
-			this.respond({ event: "error", requestId: request.requestId, message, kind });
+			respondPiError(request, error, "Statistic");
 		}
 	}
 
@@ -270,7 +247,9 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		const interval = effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals);
 		// A rate-limited key waits for the announced window instead of hammering the API.
 		const delaySeconds =
-			retryAfterSeconds !== undefined && retryAfterSeconds > 0 ? Math.min(retryAfterSeconds, 120) : interval;
+			retryAfterSeconds !== undefined && retryAfterSeconds > 0
+				? Math.min(retryAfterSeconds, MAX_REFRESH_SECONDS)
+				: interval;
 
 		runtime.timer = setTimeout(
 			() => {
@@ -362,7 +341,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 			return retry === undefined ? { ok: false } : { ok: false, retryAfterSeconds: retry };
 		} finally {
 			runtime.busy = false;
-			if (runtime.pending) {
+			if (runtime.pending && !runtime.disposed) {
 				runtime.pending = false;
 				void this.runAndSchedule(id, false);
 			}
@@ -434,12 +413,14 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 	 * starts the marquee when some text is wider than its area.
 	 */
 	private async paint(runtime: ActionRuntime, view: KeyView): Promise<void> {
+		if (runtime.disposed) return;
 		this.stopScroll(runtime);
 		const image = toImageDataUrl(buildKeySvg(view));
 		if (image !== runtime.lastImage) {
-			runtime.lastImage = image;
 			try {
 				await runtime.action.setImage(image);
+				// Only remember images Stream Deck actually accepted, so a failed call retries.
+				runtime.lastImage = image;
 			} catch (error) {
 				streamDeck.logger.debug(`Could not set key image: ${error instanceof Error ? error.message : "unknown"}`);
 			}
@@ -449,6 +430,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 
 	/** Paints successive marquee frames until the next full repaint stops it. */
 	private startScroll(runtime: ActionRuntime, view: KeyView): void {
+		if (runtime.disposed) return;
 		runtime.scrollPhase = 0;
 		runtime.scrollTimer = setInterval(() => {
 			runtime.scrollPhase = nextScrollPhase(runtime.scrollPhase);
@@ -466,46 +448,6 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		if (!runtime.scrollTimer) return;
 		clearInterval(runtime.scrollTimer);
 		runtime.scrollTimer = undefined;
-	}
-
-	private async searchProfiles(username: string, platform: string): Promise<ProfileSearchResult[]> {
-		const profiles = await this.service.searchProfiles(username, platform);
-		let ranks: Record<string, RankEntity> | undefined;
-		try {
-			ranks = (await this.service.getConfig()).ranks;
-		} catch {
-			// A missing config only costs the rank label in the search list.
-		}
-		return profiles.map((entry) => ({
-			id: entry.profile.id,
-			username: entry.profile.username,
-			platform: entry.profile.platform,
-			level: entry.profile.level,
-			rank: rankDisplayName(ranks, entry.profile.ranked_season_record?.rank) ?? null,
-		}));
-	}
-
-	private async loadPlatformOptions(): Promise<Array<{ slug: string; display: string }>> {
-		try {
-			const config = await this.service.getConfig();
-			return Object.values(config.platforms).map((platform) => ({
-				slug: platform.slug,
-				display: platform.display,
-			}));
-		} catch {
-			// The list is a convenience; the profile search still works without it.
-			return [
-				{ slug: "pc", display: "PC" },
-				{ slug: "playstation", display: "PlayStation" },
-				{ slug: "xbox", display: "Xbox" },
-			];
-		}
-	}
-
-	private respond(payload: PiResponse): void {
-		void streamDeck.ui.sendToPropertyInspector(payload as unknown as JsonValue).catch(() => {
-			// No property inspector is open; nothing to deliver.
-		});
 	}
 }
 

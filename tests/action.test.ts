@@ -210,6 +210,40 @@ describe("R6StatisticAction", () => {
 		action.onWillDisappear({ action: key } as never);
 	});
 
+	it("does not paint a late result after the key disappeared", async () => {
+		const base = createFetchMock([jsonResponse({ body: configFixture }), jsonResponse({ body: summaryFixture })]);
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let summaryCalls = 0;
+		const client = new StatsApiClient({
+			fetchImpl: async (url, init) => {
+				if (String(url).includes("summary")) {
+					summaryCalls += 1;
+					await gate;
+				}
+				return base.fetchImpl(url, init);
+			},
+			sleep: async () => undefined,
+		});
+		const service = new StatisticsService(client, { now: () => NOW, maxMatchPages: 2 });
+		sdk.settings.getGlobalSettings.mockResolvedValue({ profileId: PROFILE_ID });
+		const action = new R6StatisticAction({ client, service });
+		const key = createKey("key-disposed");
+
+		const appearing = action.onWillAppear(appearEvent(key, { metric: "kd", period: "24h", playlist: "ranked" }));
+		await vi.waitFor(() => expect(summaryCalls).toBe(1));
+		action.onWillDisappear({ action: key } as never);
+		const imagesAtDisappear = key.setImage.mock.calls.length;
+
+		release();
+		await appearing;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(key.setImage.mock.calls.length).toBe(imagesAtDisappear);
+	});
+
 	it("answers property inspector requests with the shared context", async () => {
 		const { action } = makeAction([jsonResponse({ body: configFixture })]);
 

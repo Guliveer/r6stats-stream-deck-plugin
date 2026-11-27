@@ -16,7 +16,12 @@ import { ensureInfobarLayout } from "../render/infobar-layout";
 import { cycleSeconds, DEFAULT_RANK_SETTINGS, normalizeRankSettings } from "../settings/rank-settings";
 import type { NormalizedRankSettings, RankInfobarSettings } from "../settings/rank-settings";
 import { effectiveRefreshSeconds, effectiveTarget, normalizeGlobalSettings } from "../settings/normalize";
-import { DEFAULT_GLOBAL_SETTINGS, type GlobalSettings, type NormalizedGlobalSettings } from "../settings/types";
+import {
+	DEFAULT_GLOBAL_SETTINGS,
+	MAX_REFRESH_SECONDS,
+	type GlobalSettings,
+	type NormalizedGlobalSettings,
+} from "../settings/types";
 import { MATCH_FIELD_LABELS, matchLine, summarizeMatch, type MatchSummary } from "../statistics/last-match";
 import type { StatisticsService } from "../statistics/service";
 import type { CurrentRank } from "../statistics/ranks";
@@ -40,6 +45,8 @@ interface RankRuntime {
 	/** Latest data, so rotation repaints without another request. */
 	summary?: MatchSummary;
 	rank?: CurrentRank;
+	/** Set when the info bar disappeared; late async results must not paint. */
+	disposed?: boolean;
 }
 
 interface RenderOutcome {
@@ -97,6 +104,8 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 	}
 
 	override onWillDisappear(ev: WillDisappearEvent<RankInfobarSettings>): void {
+		const runtime = this.runtimes.get(ev.action.id);
+		if (runtime) runtime.disposed = true;
 		this.stopTimers(ev.action.id);
 		this.runtimes.delete(ev.action.id);
 	}
@@ -194,7 +203,9 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 
 		const interval = effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals);
 		const delaySeconds =
-			retryAfterSeconds !== undefined && retryAfterSeconds > 0 ? Math.min(retryAfterSeconds, 120) : interval;
+			retryAfterSeconds !== undefined && retryAfterSeconds > 0
+				? Math.min(retryAfterSeconds, MAX_REFRESH_SECONDS)
+				: interval;
 
 		runtime.timer = setTimeout(
 			() => {
@@ -343,7 +354,7 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 			return retry === undefined ? { ok: false } : { ok: false, retryAfterSeconds: retry };
 		} finally {
 			runtime.busy = false;
-			if (runtime.pending) {
+			if (runtime.pending && !runtime.disposed) {
 				runtime.pending = false;
 				void this.runAndSchedule(id, false);
 			}
@@ -352,17 +363,19 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 
 	/** Skips the layout and feedback round trip when nothing visible changed. */
 	private async paint(runtime: RankRuntime, presentation: RankPresentation): Promise<void> {
+		if (runtime.disposed) return;
 		const layout = ensureInfobarLayout(presentation.layout) ?? presentation.fallbackLayout;
 		try {
 			if (runtime.layout !== layout) {
 				await runtime.action.setFeedbackLayout(layout);
+				// Remember only successful calls so a failed one is retried.
 				runtime.layout = layout;
 				runtime.lastFeedback = undefined;
 			}
 			const payload = JSON.stringify(presentation.feedback);
 			if (payload === runtime.lastFeedback) return;
-			runtime.lastFeedback = payload;
 			await runtime.action.setFeedback(presentation.feedback as never);
+			runtime.lastFeedback = payload;
 		} catch (error) {
 			streamDeck.logger.debug(`Could not update the info bar: ${error instanceof Error ? error.message : "unknown"}`);
 		}

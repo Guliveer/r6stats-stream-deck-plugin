@@ -38,6 +38,11 @@ jobs:
       - name: Unit and integration tests
         run: npm test
 
+      # The Stream Deck SDK currently carries a high-severity zod advisory with no
+      # upstream fix; fail only on critical issues in runtime dependencies.
+      - name: Dependency audit (critical)
+        run: npm audit --omit=dev --audit-level=critical
+
       - name: Build plugin
         run: npm run build
 

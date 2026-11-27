@@ -29,6 +29,23 @@ describe("fetchAvatarDataUri", () => {
 		expect(await fetchAvatarDataUri(null, { fetcher: htmlFetcher })).toBeUndefined();
 	});
 
+	it("refuses plain HTTP and requests aimed at the local network", async () => {
+		const fetcher = vi.fn(async () => imageResponse());
+		for (const url of [
+			"http://cdn.example/a.png",
+			"https://localhost/a.png",
+			"https://127.0.0.1/a.png",
+			"https://10.0.0.5/a.png",
+			"https://192.168.1.20/a.png",
+			"https://169.254.169.254/latest/meta-data",
+			"https://[::1]/a.png",
+			"https://printer.local/a.png",
+		]) {
+			expect(await fetchAvatarDataUri(url, { fetcher })).toBeUndefined();
+		}
+		expect(fetcher).not.toHaveBeenCalled();
+	});
+
 	it("survives a network failure", async () => {
 		const failing = vi.fn(async () => {
 			throw new Error("offline");

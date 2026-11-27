@@ -60,6 +60,16 @@ describe("matchLine", () => {
 		expect(line.length).toBeLessThanOrEqual(12);
 		expect(line.endsWith("…")).toBe(true);
 	});
+
+	it("never splits a surrogate pair when truncating", () => {
+		const summary = summarizeMatch(makeMatch(), configFixture);
+		summary.values.kda = "😀".repeat(20);
+		const line = matchLine(summary, ["kda"], 5);
+		// A split surrogate pair would leave a high surrogate without its low half.
+		expect(line).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+		expect([...line].length).toBeLessThanOrEqual(5);
+		expect(line.endsWith("…")).toBe(true);
+	});
 });
 
 describe("matchCaption", () => {

@@ -52,6 +52,6 @@ export function normalizeLinkSettings(settings: LinkSettings | undefined): Norma
 }
 
 /**
- * The caption is Stream Deck's own key title, so the plugin never writes one: the
- * user edits it with the standard Title field of the property inspector.
+ * The key title is owned by the plugin: the action writes the site name, so the
+ * caption stays correct when the target changes.
  */
