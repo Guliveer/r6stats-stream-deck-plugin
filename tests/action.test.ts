@@ -1,0 +1,224 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { StatsApiClient } from "../src/api/client";
+import { R6StatisticAction } from "../src/actions/r6-statistic";
+import { StatisticsService } from "../src/statistics/service";
+import { configFixture, profileFixture, summaryFixture } from "./fixtures/stats-cc";
+import { createFetchMock, jsonResponse } from "./helpers/http";
+
+const PROFILE_ID = "f67508fb-fd32-414e-8c8c-e1dff7b2eb92";
+const NOW = new Date("2026-03-10T14:37:12.000Z");
+
+const sdk = vi.hoisted(() => ({
+	settings: {
+		getGlobalSettings: vi.fn(),
+		setGlobalSettings: vi.fn(),
+		onDidReceiveGlobalSettings: vi.fn(),
+	},
+	ui: { sendToPropertyInspector: vi.fn(async () => undefined) },
+	logger: { setLevel: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), trace: vi.fn() },
+	actions: { registerAction: vi.fn() },
+	connect: vi.fn(),
+}));
+
+// Keep the factory free of TypeScript syntax: Vitest hoists it above the
+// transform, so type annotations here would reach the parser as plain JS.
+vi.mock("@elgato/streamdeck", () => {
+	class SingletonAction {}
+	const action =
+		() =>
+		(...classes: unknown[]) =>
+			classes[0];
+	return { default: sdk, action, SingletonAction };
+});
+
+interface FakeKey {
+	id: string;
+	images: string[];
+	titles: string[];
+	setImage: ReturnType<typeof vi.fn>;
+	setTitle: ReturnType<typeof vi.fn>;
+	showOk: ReturnType<typeof vi.fn>;
+	showAlert: ReturnType<typeof vi.fn>;
+	isKey: () => boolean;
+	isDial: () => boolean;
+	isNeoInfobar: () => boolean;
+}
+
+function createKey(id: string): FakeKey {
+	const images: string[] = [];
+	const titles: string[] = [];
+	const setImage = vi.fn(async (image: string) => {
+		images.push(decodeURIComponent(image.split(",").slice(1).join(",")));
+	});
+	const setTitle = vi.fn(async (title: string) => {
+		titles.push(title);
+	});
+	return {
+		id,
+		images,
+		titles,
+		setImage,
+		setTitle,
+		showOk: vi.fn(async () => undefined),
+		showAlert: vi.fn(async () => undefined),
+		isKey: () => true,
+		isDial: () => false,
+		isNeoInfobar: () => false,
+	};
+}
+
+function appearEvent(key: FakeKey, settings: Record<string, unknown>) {
+	return { action: key, payload: { settings } } as never;
+}
+
+function settingEvent(key: FakeKey, settings: Record<string, unknown>) {
+	return { action: key, payload: { settings } } as never;
+}
+
+function makeAction(
+	responses: Parameters<typeof createFetchMock>[0],
+	globals: Record<string, unknown> = { profileId: PROFILE_ID },
+) {
+	const mock = createFetchMock(responses);
+	const client = new StatsApiClient({ fetchImpl: mock.fetchImpl, sleep: async () => undefined });
+	const service = new StatisticsService(client, { now: () => NOW, maxMatchPages: 2 });
+	sdk.settings.getGlobalSettings.mockResolvedValue(globals);
+	const action = new R6StatisticAction({ client, service });
+	return { action, mock };
+}
+
+describe("R6StatisticAction", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		sdk.settings.getGlobalSettings.mockResolvedValue({});
+	});
+
+	it("renders a metric and shares the summary between keys", async () => {
+		const { action, mock } = makeAction([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: summaryFixture }),
+		]);
+		const kdKey = createKey("key-kd");
+		const winRateKey = createKey("key-win-rate");
+
+		await action.onWillAppear(appearEvent(kdKey, { metric: "kd", period: "24h", playlist: "ranked" }));
+		await action.onWillAppear(appearEvent(winRateKey, { metric: "win-rate", period: "24h", playlist: "ranked" }));
+
+		// One config request and one summary request for both keys.
+		expect(mock.callCount).toBe(2);
+		expect(kdKey.images.at(-1)).toContain("K/D");
+		expect(kdKey.images.at(-1)).toContain("1.42");
+		expect(winRateKey.images.at(-1)).toContain("WIN %");
+		expect(winRateKey.images.at(-1)).toContain("60.0%");
+
+		action.onWillDisappear({ action: kdKey } as never);
+		action.onWillDisappear({ action: winRateKey } as never);
+	});
+
+	it("keeps per-key settings isolated", async () => {
+		const { action, mock } = makeAction([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: summaryFixture }),
+			jsonResponse({ body: summaryFixture }),
+		]);
+		const first = createKey("key-1");
+		const second = createKey("key-2");
+
+		await action.onWillAppear(appearEvent(first, { metric: "kd", period: "24h", playlist: "ranked" }));
+		await action.onWillAppear(appearEvent(second, { metric: "kills", period: "24h", playlist: "ranked" }));
+
+		const secondImagesBefore = second.setImage.mock.calls.length;
+
+		await action.onDidReceiveSettings(settingEvent(first, { metric: "kd", period: "7d", playlist: "ranked" }));
+
+		// The 7d window is a new summary request; the second key was not repainted.
+		expect(mock.callCount).toBe(3);
+		expect(first.images.at(-1)).toContain("7D");
+		expect(second.setImage.mock.calls.length).toBe(secondImagesBefore);
+
+		action.onWillDisappear({ action: first } as never);
+		action.onWillDisappear({ action: second } as never);
+	});
+
+	it("shows setup states without calling the API", async () => {
+		const { action, mock } = makeAction([jsonResponse({ body: configFixture })], {});
+
+		const key = createKey("key-setup");
+		await action.onWillAppear(appearEvent(key, { metric: "kd" }));
+
+		expect(mock.callCount).toBe(0);
+		expect(key.images.at(-1)).toContain("SET UP");
+		action.onWillDisappear({ action: key } as never);
+	});
+
+	it("renders a rate limit with its wait time", async () => {
+		const { action } = makeAction([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({
+				status: 429,
+				headers: { "Retry-After": "30" },
+				body: { kind: "rate_limited", message: "Too many requests" },
+			}),
+		]);
+
+		const key = createKey("key-rate-limit");
+		await action.onWillAppear(appearEvent(key, { metric: "kd", period: "24h", playlist: "ranked" }));
+
+		expect(key.images.at(-1)).toContain("WAIT 30S");
+		action.onWillDisappear({ action: key } as never);
+	});
+
+	it("does not repaint an unchanged value on manual refresh", async () => {
+		const { action } = makeAction([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: summaryFixture }),
+			jsonResponse({ body: summaryFixture }),
+		]);
+
+		const key = createKey("key-refresh");
+		await action.onWillAppear(appearEvent(key, { metric: "kd", period: "24h", playlist: "ranked" }));
+		const callsAfterAppear = key.setImage.mock.calls.length;
+
+		await action.onKeyDown({ action: key, payload: { settings: {} } } as never);
+
+		expect(key.setImage.mock.calls.length).toBe(callsAfterAppear);
+		// A press gives no success feedback: the green checkmark is gone.
+		expect(key.showOk).not.toHaveBeenCalled();
+
+		action.onWillDisappear({ action: key } as never);
+	});
+
+	it("paints the current and peak rank with the name and RP in the title", async () => {
+		// The rank path asks for the profile and the config together, profile first.
+		const { action } = makeAction([
+			jsonResponse({ body: profileFixture }),
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: profileFixture }),
+			jsonResponse({ body: configFixture }),
+		]);
+
+		const key = createKey("key-rank");
+		await action.onWillAppear(appearEvent(key, { metric: "rank" }));
+		expect(key.titles.at(-1)).toBe("Gold II · 3,612 RP");
+		expect(key.images.at(-1)).toContain("Gold II");
+
+		await action.onDidReceiveSettings(settingEvent(key, { metric: "peak-rank" }));
+		expect(key.titles.at(-1)).toBe("Champion I · 4,508 RP");
+		expect(key.images.at(-1)).toContain("Champion I");
+
+		action.onWillDisappear({ action: key } as never);
+	});
+
+	it("answers property inspector requests with the shared context", async () => {
+		const { action } = makeAction([jsonResponse({ body: configFixture })]);
+
+		await action.onSendToPlugin({ action: createKey("key-pi"), payload: { event: "context" } } as never);
+
+		const calls = sdk.ui.sendToPropertyInspector.mock.calls as unknown as Array<[Record<string, unknown>]>;
+		const payload = calls.at(-1)?.[0];
+		expect(payload).toMatchObject({ event: "context", profileId: PROFILE_ID });
+		expect(payload).not.toHaveProperty("hasApiKey");
+		expect(payload).not.toHaveProperty("timezone");
+	});
+});

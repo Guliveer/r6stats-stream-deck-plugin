@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>R6 Last Match</title>
+		<script src="sdpi-components.js"></script>
+		<link rel="stylesheet" href="styles.css" />
+	</head>
+	<body>
+		<div class="pi">
+			<section class="pi-section">
+				<h2 class="pi-heading">This key</h2>
+
+				<sdpi-item label="Playlist">
+					<select id="playlist" class="pi-input">
+						<option value="all">All playlists</option>
+						<option value="ranked">Ranked</option>
+						<option value="quick-match">Quick match</option>
+						<option value="unranked">Unranked</option>
+					</select>
+				</sdpi-item>
+
+				<p class="pi-note">Fields to show, in order. The first one is painted on the key.</p>
+				<div id="fields" class="pi-checkbox-list"></div>
+
+				<sdpi-item label="On click">
+					<select id="onPress" class="pi-input">
+						<option value="refresh">Refresh the data</option>
+						<option value="step">Step to the next field</option>
+						<option value="auto">Rotate the fields automatically</option>
+						<option value="statscc">Open the match on Stats.CC</option>
+						<option value="tracker">Open the match on Tracker Network</option>
+					</select>
+				</sdpi-item>
+				<div class="pi-fields" id="cycleSecondsField" hidden>
+					<label class="pi-field">
+						<span>Rotate every (seconds)</span>
+						<input id="cycleSeconds" type="number" class="pi-input" min="3" max="60" step="1" />
+					</label>
+				</div>
+				<p class="pi-note" id="onClickHint"></p>
+
+				<div class="pi-fields">
+					<label class="pi-field">
+						<span>Background</span>
+						<input id="backgroundColor" type="color" class="pi-color" />
+					</label>
+					<label class="pi-field pi-field--action">
+						<span>Reset</span>
+						<button id="resetBackground" class="pi-button pi-button--secondary" type="button">Default</button>
+					</label>
+				</div>
+				<p class="pi-note" id="backgroundState">Default dark background.</p>
+
+				<sdpi-item label="Refresh">
+					<select id="refreshInterval" class="pi-input">
+						<option value="0">Use plugin default</option>
+						<option value="60">Every minute</option>
+						<option value="300">Every 5 minutes</option>
+						<option value="900">Every 15 minutes</option>
+						<option value="1800">Every 30 minutes</option>
+						<option value="3600">Every hour</option>
+					</select>
+				</sdpi-item>
+			</section>
+
+			<section class="pi-section">
+				<h2 class="pi-heading">Player for this key</h2>
+				<label class="pi-check">
+					<input id="overridePlayer" type="checkbox" />
+					<span>Use a different player than the plugin default</span>
+				</label>
+				<div id="overrideFields" class="pi-override" hidden>
+					<sdpi-item label="Platform">
+						<select id="overridePlatform" class="pi-input"></select>
+					</sdpi-item>
+					<sdpi-item label="Player">
+						<div class="pi-row pi-row--tight">
+							<input
+								id="overrideUsername"
+								type="text"
+								class="pi-input"
+								placeholder="Ubisoft username"
+								autocomplete="off"
+								spellcheck="false"
+							/>
+							<button id="overrideSearch" class="pi-button" type="button">Search</button>
+						</div>
+					</sdpi-item>
+					<select id="overrideProfiles" class="pi-input pi-profiles" size="4" hidden></select>
+					<p class="pi-note" id="overrideState">Same player as the plugin default.</p>
+				</div>
+			</section>
+
+			<section class="pi-section">
+				<h2 class="pi-heading">Plugin defaults</h2>
+				<p class="pi-note pi-note--lead">Shared by every R6 Stats action on your deck.</p>
+
+				<sdpi-item label="Platform">
+					<select id="platform" class="pi-input"></select>
+				</sdpi-item>
+
+				<sdpi-item label="Player">
+					<div class="pi-row pi-row--tight">
+						<input
+							id="username"
+							type="text"
+							class="pi-input"
+							placeholder="Ubisoft username"
+							autocomplete="off"
+							spellcheck="false"
+						/>
+						<button id="search" class="pi-button" type="button">Search</button>
+					</div>
+				</sdpi-item>
+
+				<select id="profiles" class="pi-input pi-profiles" size="4" hidden></select>
+				<p class="pi-note" id="profileState">No player selected.</p>
+
+				<sdpi-item label="Accent colour">
+					<select id="globalAccentMode" class="pi-input">
+						<option value="rank">Rank colour</option>
+						<option value="custom">Custom colour</option>
+					</select>
+				</sdpi-item>
+				<div class="pi-fields">
+					<label class="pi-field">
+						<span>Custom accent</span>
+						<input id="globalAccentColor" type="color" class="pi-color" />
+					</label>
+					<label class="pi-field pi-field--action">
+						<span>Reset</span>
+						<button id="resetGlobalAccent" class="pi-button pi-button--secondary" type="button">Default</button>
+					</label>
+				</div>
+
+				<sdpi-item label="Default refresh">
+					<input id="defaultRefresh" type="number" class="pi-input" min="60" max="3600" step="30" placeholder="300" />
+				</sdpi-item>
+
+				<div class="pi-row">
+					<button id="saveSettings" class="pi-button" type="button">Save settings</button>
+					<button id="validate" class="pi-button pi-button--secondary" type="button">Test connection</button>
+				</div>
+
+				<p class="pi-status" id="status" role="status" aria-live="polite"></p>
+			</section>
+		</div>
+
+		<script src="pi-utils.js"></script>
+		<script src="player-override.js"></script>
+		<script src="global-settings.js"></script>
+		<script src="last-match.js"></script>
+	</body>
+</html>

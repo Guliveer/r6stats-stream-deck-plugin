@@ -1,0 +1,239 @@
+/**
+ * Settings shapes shared by the plugin and the property inspector. Values are
+ * JSON primitives so they satisfy the Stream Deck SDK's `JsonObject` constraint.
+ */
+
+export const METRIC_IDS = [
+	"kd",
+	"rp-change",
+	"wl",
+	"win-rate",
+	"kills",
+	"deaths",
+	"matches",
+	"headshot-percentage",
+	"rank",
+	"peak-rank",
+] as const;
+
+export type MetricId = (typeof METRIC_IDS)[number];
+
+export const METRIC_LABELS: Record<MetricId, string> = {
+	kd: "K/D",
+	"rp-change": "RP",
+	wl: "W/L",
+	"win-rate": "WIN %",
+	kills: "KILLS",
+	deaths: "DEATHS",
+	matches: "MATCHES",
+	"headshot-percentage": "HS %",
+	rank: "RANK",
+	"peak-rank": "PEAK",
+};
+
+export const METRIC_DESCRIPTIONS: Record<MetricId, string> = {
+	kd: "Kills divided by deaths in the period. With no deaths, Stats.CC's convention applies: the kill count is shown.",
+	"rp-change": "Rank points gained or lost in the period, as reported by the Stats.CC summary's rank_points_delta.",
+	wl: "Matches won and lost in the period.",
+	"win-rate": "Matches won divided by matches played (wins, losses, abandons and draws), as a percentage.",
+	kills: "Kills of opponents in the period.",
+	deaths: "Deaths by any cause in the period.",
+	matches: "Matches won, lost, abandoned or drawn in the period.",
+	"headshot-percentage":
+		"Headshot kills divided by kills across the matches in the period. Unavailable when the match history needed for the period exceeds the plugin's paging limit.",
+	rank: "Current-season rank: the key shows the rank badge and writes the rank name with its RP into the Title.",
+	"peak-rank":
+		"Peak rank reached in the current season: the key shows that rank's badge and writes its name with the peak RP into the Title.",
+};
+
+export const PERIOD_IDS = ["6h", "12h", "24h", "today", "7d", "30d", "season"] as const;
+
+export type PeriodId = (typeof PERIOD_IDS)[number];
+
+/** Short label rendered on the key. */
+export const PERIOD_LABELS: Record<PeriodId, string> = {
+	"6h": "6H",
+	"12h": "12H",
+	"24h": "24H",
+	today: "TODAY",
+	"7d": "7D",
+	"30d": "30D",
+	season: "SEASON",
+};
+
+/** Full label used in the property inspector. */
+export const PERIOD_NAMES: Record<PeriodId, string> = {
+	"6h": "Last 6 hours",
+	"12h": "Last 12 hours",
+	"24h": "Last 24 hours",
+	today: "Today",
+	"7d": "Last 7 days",
+	"30d": "Last 30 days",
+	season: "Current season",
+};
+
+export const PLAYLIST_FILTERS = ["all", "ranked", "quick-match", "unranked"] as const;
+
+export type PlaylistFilter = (typeof PLAYLIST_FILTERS)[number];
+
+export const PLAYLIST_NAMES: Record<PlaylistFilter, string> = {
+	all: "All playlists",
+	ranked: "Ranked",
+	"quick-match": "Quick match",
+	unranked: "Unranked",
+};
+
+/** Short caption rendered under the value on a key. */
+export const PLAYLIST_CAPTIONS: Record<PlaylistFilter, string> = {
+	all: "",
+	ranked: "RANKED",
+	"quick-match": "QUICK MATCH",
+	unranked: "UNRANKED",
+};
+
+export const DISPLAY_STYLES = ["value", "label-value", "gauge"] as const;
+
+export type DisplayStyle = (typeof DISPLAY_STYLES)[number];
+
+export const DISPLAY_STYLE_NAMES: Record<DisplayStyle, string> = {
+	value: "Value only",
+	"label-value": "Label + value",
+	gauge: "Gauge ring",
+};
+
+/** Where the gauge's minimum and maximum come from. */
+export const GAUGE_RANGES = ["week", "month", "season", "all-time", "manual"] as const;
+
+export type GaugeRange = (typeof GAUGE_RANGES)[number];
+
+/** Presets that are resolved from match history; `manual` is entered by the user. */
+export type GaugePreset = Exclude<GaugeRange, "manual">;
+
+export const GAUGE_RANGE_NAMES: Record<GaugeRange, string> = {
+	week: "Last 7 days",
+	month: "Last 30 days",
+	season: "Current season",
+	"all-time": "All time",
+	manual: "Custom minimum / maximum",
+};
+
+/** Statistics a gauge can show; a W/L record and rank badges are not one number. */
+export const GAUGE_METRICS = ["kd", "headshot-percentage", "win-rate"] as const;
+
+export function isGaugeMetric(metric: MetricId): boolean {
+	return (GAUGE_METRICS as readonly string[]).includes(metric);
+}
+
+/** Settings stored per statistic key. */
+export type KeySettings = {
+	metric?: MetricId;
+	period?: PeriodId;
+	playlist?: PlaylistFilter;
+	/** Seconds; 0 or absent means "use the plugin-wide interval". */
+	refreshInterval?: number;
+	displayStyle?: DisplayStyle;
+	/** Optional key background colour; empty keeps the default dark gradient. */
+	backgroundColor?: string;
+	/** Pressing the key advances the selected settings instead of only refreshing. */
+	pressCycle?: boolean;
+	cycleFields?: string[];
+	/** Range preset for the gauge ring's ends, or custom values. */
+	gaugeRange?: GaugeRange;
+	/** Custom gauge bounds, used when `gaugeRange` is `manual`; strings come from the inspector. */
+	gaugeMin?: number | string | null;
+	gaugeMax?: number | string | null;
+	overridePlayer?: boolean;
+	platform?: string;
+	profileId?: string;
+	profileName?: string;
+};
+
+/** Per-action player override; an empty id means "use the plugin default". */
+export interface PlayerOverride {
+	overridePlayer: boolean;
+	platform: string;
+	profileId: string;
+	profileName: string;
+}
+
+export interface PlayerOverrideSettings {
+	overridePlayer?: boolean;
+	platform?: string;
+	profileId?: string;
+	profileName?: string;
+}
+
+/** The profile and platform an action actually uses. */
+export interface EffectiveTarget {
+	profileId: string | undefined;
+	profileName: string | undefined;
+	platform: string;
+}
+
+/** Plugin-wide settings, stored with `setGlobalSettings`. */
+export type GlobalSettings = {
+	platform?: string;
+	profileId?: string;
+	profileName?: string;
+	/** Seconds between refreshes. */
+	refreshInterval?: number;
+	/** Default accent: `rank` follows the rank tier colour, anything else is a hex colour. */
+	accentColor?: string;
+};
+
+export interface NormalizedKeySettings extends PlayerOverride {
+	metric: MetricId;
+	period: PeriodId;
+	playlist: PlaylistFilter;
+	refreshInterval: number;
+	displayStyle: DisplayStyle;
+	/** `""` means the default dark gradient. */
+	backgroundColor: string;
+	pressCycle: boolean;
+	/** Which settings advance on press; empty means "refresh only". */
+	cycleFields: ("metric" | "period" | "playlist" | "displayStyle")[];
+	gaugeRange: GaugeRange;
+	/** `null` means "not set": the gauge falls back to the period's own bounds. */
+	gaugeMin: number | null;
+	gaugeMax: number | null;
+}
+
+export interface NormalizedGlobalSettings {
+	platform: string;
+	profileId: string | undefined;
+	profileName: string | undefined;
+	refreshInterval: number;
+	/** `"rank"` or a hex colour. */
+	accentColor: string;
+}
+
+export const DEFAULT_KEY_SETTINGS: NormalizedKeySettings = {
+	metric: "kd",
+	period: "24h",
+	playlist: "ranked",
+	refreshInterval: 0,
+	displayStyle: "label-value",
+	backgroundColor: "",
+	pressCycle: false,
+	cycleFields: [],
+	gaugeRange: "week",
+	gaugeMin: null,
+	gaugeMax: null,
+	overridePlayer: false,
+	platform: "",
+	profileId: "",
+	profileName: "",
+};
+
+export const DEFAULT_GLOBAL_SETTINGS: NormalizedGlobalSettings = {
+	platform: "pc",
+	profileId: undefined,
+	profileName: undefined,
+	refreshInterval: 300,
+	accentColor: "rank",
+};
+
+/** Refresh interval bounds, in seconds. */
+export const MIN_REFRESH_SECONDS = 60;
+export const MAX_REFRESH_SECONDS = 3600;
+export const DEFAULT_REFRESH_SECONDS = 300;

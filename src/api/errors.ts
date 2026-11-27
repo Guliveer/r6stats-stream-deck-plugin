@@ -1,0 +1,89 @@
+import type { RateLimitInfo } from "./types";
+
+/**
+ * Normalized reasons a Stats.CC request can fail. Everything that reaches the UI
+ * or a key's rendered state is one of these; raw HTTP details stay in the client.
+ */
+export type ApiErrorKind =
+	| "unauthorized"
+	| "missing_scope"
+	| "rate_limited"
+	| "not_found"
+	| "validation"
+	| "server"
+	| "timeout"
+	| "network"
+	| "invalid_response"
+	| "unknown";
+
+export interface ApiErrorOptions {
+	kind: ApiErrorKind;
+	message: string;
+	status?: number;
+	/** Machine-readable `kind` returned by the API body, when present. */
+	code?: string;
+	retryAfterSeconds?: number;
+	rateLimit?: RateLimitInfo;
+	cause?: unknown;
+}
+
+/**
+ * A single error type for every transport/validation failure. `message` never
+ * contains the API key: the client only ever puts request paths and API-provided
+ * messages here.
+ */
+export class StatsApiError extends Error {
+	readonly kind: ApiErrorKind;
+	readonly status?: number;
+	readonly code?: string;
+	readonly retryAfterSeconds?: number;
+	readonly rateLimit?: RateLimitInfo;
+
+	constructor(options: ApiErrorOptions) {
+		super(options.message, options.cause === undefined ? undefined : { cause: options.cause });
+		this.name = "StatsApiError";
+		this.kind = options.kind;
+		if (options.status !== undefined) this.status = options.status;
+		if (options.code !== undefined) this.code = options.code;
+		if (options.retryAfterSeconds !== undefined) this.retryAfterSeconds = options.retryAfterSeconds;
+		if (options.rateLimit !== undefined) this.rateLimit = options.rateLimit;
+	}
+
+	/** True for failures where retrying later (not immediately) may succeed. */
+	get isRetryable(): boolean {
+		return this.kind === "server" || this.kind === "timeout" || this.kind === "network";
+	}
+}
+
+/** Type guard used by the action so non-API failures never crash a key. */
+export function isStatsApiError(error: unknown): error is StatsApiError {
+	return error instanceof StatsApiError;
+}
+
+/** Maps an API error kind to a short, user-facing explanation. */
+export function describeApiError(error: StatsApiError): string {
+	switch (error.kind) {
+		case "unauthorized":
+			return "Stats.CC rejected the API key.";
+		case "missing_scope":
+			return "API key needs the profiles and matches scopes.";
+		case "rate_limited": {
+			const wait = error.retryAfterSeconds;
+			return wait && wait > 0 ? `Stats.CC rate limit reached, retrying in ${wait}s.` : "Stats.CC rate limit reached.";
+		}
+		case "not_found":
+			return error.code === "unknown_profile" ? "Profile not found on Stats.CC." : "Stats.CC could not find that data.";
+		case "validation":
+			return "Stats.CC rejected the request parameters.";
+		case "server":
+			return "Stats.CC is having trouble. Try again later.";
+		case "timeout":
+			return "Stats.CC did not respond in time.";
+		case "network":
+			return "Could not reach Stats.CC. Check your connection.";
+		case "invalid_response":
+			return "Stats.CC returned an unexpected response.";
+		default:
+			return "Unexpected Stats.CC error.";
+	}
+}

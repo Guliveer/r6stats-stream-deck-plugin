@@ -1,0 +1,88 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"Name": "R6 Stats",
+	"Version": "1.0.0.0",
+	"Author": "Guliveer",
+	"Actions": [
+		{
+			"Name": "R6 Statistic",
+			"UUID": "com.guliveer.r6stats.statistic",
+			"Icon": "imgs/actions/statistic/icon",
+			"Tooltip": "Shows one Rainbow Six Siege statistic from Stats.CC on this key.",
+			"PropertyInspectorPath": "ui/r6-statistic.html",
+			"Controllers": ["Keypad"],
+			"States": [
+				{
+					"Image": "imgs/actions/statistic/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		},
+		{
+			"Name": "R6 Rank (Infobar)",
+			"UUID": "com.guliveer.r6stats.rank",
+			"Icon": "imgs/actions/statistic/icon",
+			"Tooltip": "Shows your current Rainbow Six Siege rank on the Stream Deck Neo info bar.",
+			"PropertyInspectorPath": "ui/rank-infobar.html",
+			"Controllers": ["Neo"],
+			"States": [
+				{
+					"Image": "imgs/actions/statistic/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		},
+		{
+			"Name": "R6 Profile Link",
+			"UUID": "com.guliveer.r6stats.link",
+			"Icon": "imgs/actions/statistic/icon",
+			"Tooltip": "Opens your Rainbow Six Siege profile on Stats.CC or the Tracker Network.",
+			"PropertyInspectorPath": "ui/profile-link.html",
+			"Controllers": ["Keypad"],
+			"States": [
+				{
+					"Image": "imgs/actions/statistic/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		},
+		{
+			"Name": "R6 Last Match",
+			"UUID": "com.guliveer.r6stats.lastmatch",
+			"Icon": "imgs/actions/statistic/icon",
+			"Tooltip": "Shows a statistic from the most recent Rainbow Six Siege match.",
+			"PropertyInspectorPath": "ui/last-match.html",
+			"Controllers": ["Keypad"],
+			"States": [
+				{
+					"Image": "imgs/actions/statistic/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		}
+	],
+	"Category": "R6 Stats",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "Rainbow Six Siege statistics from Stats.CC on individual Stream Deck keys, a rank info bar, last-match keys and profile links (logo, avatar or current rank). Each key picks its own metric, period, playlist and player.",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.6"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		},
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24",
+		"Debug": "enabled"
+	},
+	"UUID": "com.guliveer.r6stats"
+}

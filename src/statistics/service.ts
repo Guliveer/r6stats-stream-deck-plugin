@@ -1,0 +1,429 @@
+import type { StatsApiClient } from "../api/client";
+import { describeApiError, StatsApiError, isStatsApiError } from "../api/errors";
+import type {
+	ConfigEntity,
+	FullProfileEntity,
+	ProfileMatchEntity,
+	ProfileSummaryEntity,
+	SearchProfileEntity,
+} from "../api/types";
+import { MemoryCache } from "../cache/memory-cache";
+import { validateGlobalSettings } from "../settings/normalize";
+import type { GaugePreset, NormalizedGlobalSettings, MetricId, PeriodId, PlaylistFilter } from "../settings/types";
+import { aggregateHeadshots, type HeadshotTotals } from "./aggregate";
+import { metricBounds, type MetricBounds } from "./extremes";
+import { computeMetric, type MetricResult } from "./metrics";
+import { currentSeason, isRpTracked, resolvePlaylistSlug } from "./playlists";
+import { currentRankFrom, peakRankFrom, type CurrentRank, type PeakRank } from "./ranks";
+import { resolveRangeWindow, resolveWindow, type TimeWindow } from "./periods";
+
+/** Stats.CC documentation: refreshing reference data every 15 minutes is plenty. */
+export const CONFIG_TTL_MS = 15 * 60_000;
+/** Profiles change as matches are played; a few minutes of staleness is harmless. */
+export const PROFILE_TTL_MS = 5 * 60_000;
+/** The matches endpoint returns at most 20 rows per request. */
+export const MATCHES_PAGE_SIZE = 20;
+/** 10 pages cover 200 matches, enough for the supported windows in practice. */
+export const MAX_MATCH_PAGES = 10;
+
+export interface MetricRequest {
+	profileId: string;
+	metric: MetricId;
+	period: PeriodId;
+	playlist: PlaylistFilter;
+	/** IANA name or "system". */
+	timezone: string;
+	/** Return the metric's minimum and maximum over this range preset. */
+	boundsRange?: GaugePreset;
+}
+
+export interface MetricResponse {
+	metric: MetricId;
+	period: PeriodId;
+	window: TimeWindow | null;
+	result: MetricResult;
+	/** Bounds of the same period, present when the key asked for them. */
+	bounds?: MetricBounds;
+	/** Passed through for diagnostics; never contains credentials. */
+	reason?: string;
+}
+
+export type ValidationStatus =
+	"ok" | "invalid-key" | "missing-scope" | "profile-not-found" | "rate-limited" | "network-error" | "invalid-settings";
+
+export interface ValidationResult {
+	status: ValidationStatus;
+	message: string;
+	profile?: { id: string; username: string; platform: string };
+	rateLimitRetryAfterSeconds?: number;
+}
+
+export interface StatisticsServiceOptions {
+	cache?: MemoryCache;
+	now?: () => Date;
+	maxMatchPages?: number;
+	maxMatchPagesForHeadshots?: number;
+}
+
+interface MatchPageResult {
+	matches: ProfileMatchEntity[];
+	/** False when paging stopped at the page cap while matches remained in the window. */
+	complete: boolean;
+}
+
+interface WindowBounds {
+	start: Date;
+	end: Date;
+}
+
+function windowCacheKey(window: WindowBounds): string {
+	return `${window.start.toISOString()}:${window.end.toISOString()}`;
+}
+
+function parseTimestamp(value: string | undefined): number | undefined {
+	if (!value) return undefined;
+	const timestamp = Date.parse(value);
+	return Number.isFinite(timestamp) ? timestamp : undefined;
+}
+
+/**
+ * Fetches reference data and per-window statistics, caches them and turns them
+ * into metric results. API access, caching and metric math stay in separate modules.
+ */
+export class StatisticsService {
+	private readonly client: StatsApiClient;
+	private readonly cache: MemoryCache;
+	private readonly now: () => Date;
+	private readonly maxMatchPages: number;
+	private cacheTtlMs = 300_000;
+
+	constructor(client: StatsApiClient, options: StatisticsServiceOptions = {}) {
+		this.client = client;
+		this.cache = options.cache ?? new MemoryCache();
+		this.now = options.now ?? (() => new Date());
+		this.maxMatchPages = options.maxMatchPages ?? MAX_MATCH_PAGES;
+	}
+
+	/** Cache lifetime for per-window data; mirrors the shortest refresh interval. */
+	setCacheTtlMs(ttlMs: number): void {
+		this.cacheTtlMs = Math.max(15_000, Math.min(3_600_000, Math.round(ttlMs)));
+	}
+
+	getCacheTtlMs(): number {
+		return this.cacheTtlMs;
+	}
+
+	invalidateAll(): void {
+		this.cache.clear();
+	}
+
+	invalidateProfile(profileId: string): void {
+		this.cache.invalidate(`summary:${profileId}:`);
+		this.cache.invalidate(`matches:${profileId}:`);
+		this.cache.invalidate(`lastmatch:${profileId}:`);
+		this.cache.invalidate(`profile:${profileId}`);
+	}
+
+	/** `GET /v2/config`, cached for 15 minutes as the API documentation recommends. */
+	async getConfig(options: { force?: boolean } = {}): Promise<ConfigEntity> {
+		const key = "config";
+		if (options.force) this.cache.delete(key);
+		return this.cache.getOrLoad(key, CONFIG_TTL_MS, () => this.client.getConfig());
+	}
+
+	async getProfile(profileId: string, options: { force?: boolean } = {}): Promise<FullProfileEntity> {
+		const key = `profile:${profileId}`;
+		if (options.force) this.cache.delete(key);
+		return this.cache.getOrLoad(key, PROFILE_TTL_MS, () => this.client.getProfile(profileId));
+	}
+
+	/**
+	 * Rank of the season Stats.CC marks as current, for the Neo info bar. Uses the
+	 * cached profile and config, so several info bars share one request.
+	 */
+	async getCurrentRank(profileId: string): Promise<CurrentRank> {
+		const [profile, config] = await Promise.all([this.getProfile(profileId), this.getConfig()]);
+		return currentRankFrom(profile, config);
+	}
+
+	/** Peak rank of the current season, for the statistic key's rank metrics. */
+	async getPeakRank(profileId: string): Promise<PeakRank> {
+		const [profile, config] = await Promise.all([this.getProfile(profileId), this.getConfig()]);
+		return peakRankFrom(profile, config);
+	}
+
+	/**
+	 * Most recent match of the selected playlist, for the last-match key and the info
+	 * bar's second line. Shares the cache with the statistic keys.
+	 */
+	async getLastMatch(profileId: string, playlist: PlaylistFilter): Promise<ProfileMatchEntity | null> {
+		const config = await this.getConfig();
+		const playlistSlug = resolvePlaylistSlug(playlist, config);
+		const key = `lastmatch:${profileId}:${playlistSlug ?? "*"}`;
+		const matches = await this.cache.getOrLoad(key, this.cacheTtlMs, () =>
+			this.client.getMatches({ profileId, playlist: playlistSlug, limit: 1 }),
+		);
+		return matches[0] ?? null;
+	}
+
+	/** Profile search, used by the property inspector. */
+	/**
+	 * Gauge ends: the metric's daily minimum and maximum inside the chosen preset.
+	 * The preset is independent of the key's displayed period, so a 24-hour key can
+	 * still be placed against a whole week, month, season or all-time range.
+	 */
+	private async loadBounds(
+		request: MetricRequest,
+		playlistSlug: string | undefined,
+		currentSeasonSlug: string,
+		seasonStart: string | undefined,
+		config: ConfigEntity,
+	): Promise<MetricBounds | undefined> {
+		const range = request.boundsRange;
+		if (!range) return undefined;
+		const window = resolveRangeWindow(range, this.now(), request.timezone, seasonStart);
+		if (!window) return undefined;
+		const history = await this.getMatchesForWindow(
+			request.profileId,
+			playlistSlug,
+			range === "season" ? currentSeasonSlug : undefined,
+			window,
+		);
+		return metricBounds(history.matches, {
+			start: window.start,
+			end: window.end,
+			playlistSlug,
+			excludedEndReasons: [
+				config.constants.slugs.canceled_end_game_reason,
+				config.constants.slugs.voided_end_game_reason,
+			],
+			timezone: request.timezone,
+			metric: request.metric,
+		});
+	}
+
+	async searchProfiles(username: string, platform: string): Promise<SearchProfileEntity[]> {
+		const trimmed = username.trim();
+		if (trimmed.length === 0) return [];
+		return this.client.searchProfiles({ username: trimmed, platform, limit: 10, includeAliases: true });
+	}
+
+	/**
+	 * Aggregated totals for one window. Every key that asks for the same profile,
+	 * playlist and window shares a single request (and a single in-flight promise).
+	 */
+	async getSummary(
+		profileId: string,
+		playlistSlug: string | undefined,
+		window: TimeWindow,
+	): Promise<ProfileSummaryEntity> {
+		const key = `summary:${profileId}:${playlistSlug ?? "*"}:${windowCacheKey(window)}`;
+		return this.cache.getOrLoad(key, this.cacheTtlMs, () =>
+			this.client.getSummary({
+				profileId,
+				playlist: playlistSlug,
+				startDate: window.start.toISOString(),
+				endDate: window.end.toISOString(),
+			}),
+		);
+	}
+
+	/**
+	 * Match history for a window, newest first. Pages backwards using the `before`
+	 * cursor until the window start is reached or the page cap is hit.
+	 */
+	async getMatchesForWindow(
+		profileId: string,
+		playlistSlug: string | undefined,
+		seasonSlug: string | undefined,
+		window: WindowBounds,
+	): Promise<MatchPageResult> {
+		const key = `matches:${profileId}:${playlistSlug ?? "*"}:${seasonSlug ?? "*"}:${windowCacheKey(window)}`;
+		return this.cache.getOrLoad(key, this.cacheTtlMs, () =>
+			this.fetchMatches(profileId, playlistSlug, seasonSlug, window),
+		);
+	}
+
+	private async fetchMatches(
+		profileId: string,
+		playlistSlug: string | undefined,
+		seasonSlug: string | undefined,
+		window: WindowBounds,
+	): Promise<MatchPageResult> {
+		const matches: ProfileMatchEntity[] = [];
+		let before: string | undefined;
+		let complete = true;
+
+		for (let page = 0; page < this.maxMatchPages; page += 1) {
+			const batch = await this.client.getMatches({
+				profileId,
+				playlist: playlistSlug,
+				season: seasonSlug,
+				before,
+				limit: MATCHES_PAGE_SIZE,
+			});
+			matches.push(...batch);
+
+			if (batch.length < MATCHES_PAGE_SIZE) break;
+
+			const oldest = batch[batch.length - 1];
+			const oldestEnd = parseTimestamp(oldest?.ended_at) ?? parseTimestamp(oldest?.started_at);
+			if (!oldest || oldestEnd === undefined) {
+				complete = false;
+				break;
+			}
+			if (oldestEnd < window.start.getTime()) break;
+
+			before = oldest.id;
+			if (page === this.maxMatchPages - 1) complete = false;
+		}
+
+		return { matches, complete };
+	}
+
+	/**
+	 * Resolves the period, fetches what the metric needs and computes it. The
+	 * returned window is `null` when the period could not be resolved (for example
+	 * an unavailable season), which the UI renders as unavailable.
+	 */
+	async evaluate(request: MetricRequest): Promise<MetricResponse> {
+		const config = await this.getConfig();
+		const playlistSlug = resolvePlaylistSlug(request.playlist, config);
+
+		const currentSeasonSlug = config.constants.slugs.current_season;
+		const seasonStart = currentSeason(config)?.started_at;
+		const seasonSlug = request.period === "season" ? currentSeasonSlug : undefined;
+
+		const resolved = resolveWindow(request.period, this.now(), request.timezone, seasonStart);
+		if (!resolved.ok) {
+			return {
+				metric: request.metric,
+				period: request.period,
+				window: null,
+				result: { ok: false, reason: "no-data" },
+				reason: resolved.reason,
+			};
+		}
+
+		const window = resolved.window;
+
+		const history =
+			request.metric === "headshot-percentage"
+				? await this.getMatchesForWindow(request.profileId, playlistSlug, seasonSlug, window)
+				: undefined;
+		const bounds = await this.loadBounds(request, playlistSlug, currentSeasonSlug, seasonStart, config);
+
+		if (request.metric === "headshot-percentage") {
+			const matches = history?.matches ?? [];
+			const complete = history?.complete ?? true;
+			const totals = aggregateHeadshots(matches, {
+				start: window.start,
+				end: window.end,
+				playlistSlug,
+				excludedEndReasons: [
+					config.constants.slugs.canceled_end_game_reason,
+					config.constants.slugs.voided_end_game_reason,
+				],
+				complete,
+			});
+			return {
+				metric: request.metric,
+				period: request.period,
+				window,
+				result: computeMetric(request.metric, {
+					summary: emptySummary(),
+					headshots: totals satisfies HeadshotTotals,
+					rpSupported: false,
+				}),
+				...(bounds ? { bounds } : {}),
+			};
+		}
+
+		const summary = await this.getSummary(request.profileId, playlistSlug, window);
+		return {
+			metric: request.metric,
+			period: request.period,
+			window,
+			result: computeMetric(request.metric, {
+				summary,
+				rpSupported: isRpTracked(request.playlist, config),
+			}),
+			...(bounds ? { bounds } : {}),
+		};
+	}
+
+	/**
+	 * Live check of the configured key and profile. Deliberately bypasses the cache
+	 * so a freshly entered key is really exercised, and touches both the `profiles`
+	 * and `matches` scopes the plugin relies on.
+	 */
+	async validateConfiguration(settings: NormalizedGlobalSettings): Promise<ValidationResult> {
+		const staticError = validateGlobalSettings(settings).find((issue) => issue.severity === "error");
+		if (staticError) {
+			return { status: "invalid-settings", message: staticError.message };
+		}
+		if (!settings.profileId) {
+			return { status: "invalid-settings", message: "Search for and select a player profile." };
+		}
+
+		try {
+			const profile = await this.getProfile(settings.profileId, { force: true });
+			await this.client.getMatches({ profileId: settings.profileId, limit: 1 });
+			return {
+				status: "ok",
+				message: `Connected as ${profile.username}.`,
+				profile: { id: profile.id, username: profile.username, platform: profile.platform },
+			};
+		} catch (error) {
+			return toValidationResult(error);
+		}
+	}
+}
+
+function emptySummary(): ProfileSummaryEntity {
+	return {
+		matches: 0,
+		wins: 0,
+		losses: 0,
+		abandons: 0,
+		draws: 0,
+		kills: 0,
+		deaths: 0,
+		rank_points_delta: 0,
+		streak: 0,
+	};
+}
+
+function toValidationResult(error: unknown): ValidationResult {
+	if (!isStatsApiError(error)) {
+		return { status: "network-error", message: "Could not verify the configuration." };
+	}
+	switch (error.kind) {
+		case "unauthorized":
+			return { status: "invalid-key", message: "Stats.CC rejected this API key." };
+		case "missing_scope":
+			return {
+				status: "missing-scope",
+				message: "This key lacks the profiles or matches scope. Both are required.",
+			};
+		case "not_found":
+			return { status: "profile-not-found", message: "That profile does not exist on Stats.CC." };
+		case "rate_limited": {
+			const retryAfterSeconds = error.retryAfterSeconds;
+			return {
+				status: "rate-limited",
+				message: describeApiError(error),
+				...(retryAfterSeconds === undefined ? {} : { rateLimitRetryAfterSeconds: retryAfterSeconds }),
+			};
+		}
+		case "validation":
+			return { status: "invalid-settings", message: "Stats.CC rejected the request parameters." };
+		default:
+			return { status: "network-error", message: describeApiError(error) };
+	}
+}
+
+/** True when a failure means the key or scopes are unusable, not merely transient. */
+export function isConfigurationError(error: unknown): boolean {
+	return error instanceof StatsApiError && (error.kind === "unauthorized" || error.kind === "missing_scope");
+}

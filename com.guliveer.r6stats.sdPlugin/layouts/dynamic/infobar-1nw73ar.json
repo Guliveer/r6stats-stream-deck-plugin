@@ -1,0 +1,70 @@
+{
+	"id": "infobar-1nw73ar",
+	"controller": "Neo",
+	"items": [
+		{
+			"key": "bg",
+			"type": "bar",
+			"rect": [
+				0,
+				0,
+				232,
+				50
+			],
+			"subtype": 0,
+			"border_w": 0,
+			"value": 100,
+			"bar_bg_c": "#10141B",
+			"bar_fill_c": "#10141B",
+			"bar_border_c": "#10141B"
+		},
+		{
+			"key": "accent",
+			"type": "bar",
+			"rect": [
+				0,
+				0,
+				5,
+				50
+			],
+			"subtype": 0,
+			"border_w": 0,
+			"zOrder": 1,
+			"value": 100,
+			"bar_bg_c": "#E4B33F",
+			"bar_fill_c": "#E4B33F",
+			"bar_border_c": "#E4B33F"
+		},
+		{
+			"key": "icon",
+			"type": "pixmap",
+			"rect": [
+				8,
+				8,
+				34,
+				34
+			],
+			"zOrder": 1,
+			"value": "imgs/ranks/v7-unranked.webp"
+		},
+		{
+			"key": "title",
+			"type": "text",
+			"rect": [
+				52,
+				3,
+				172,
+				42
+			],
+			"zOrder": 1,
+			"alignment": "left",
+			"color": "#F5F7FA",
+			"font": {
+				"size": 30,
+				"weight": 700
+			},
+			"text-overflow": "ellipsis",
+			"value": ""
+		}
+	]
+}

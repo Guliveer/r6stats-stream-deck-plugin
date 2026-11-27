@@ -1,0 +1,324 @@
+/* Matches the Stream Deck property inspector palette so the panels feel native. */
+:root {
+	color-scheme: dark;
+	--pi-bg: #2d2d2d;
+	--pi-panel: #252525;
+	--pi-border: #3a3a3a;
+	--pi-input: #333333;
+	--pi-input-border: #4a4a4a;
+	--pi-text: #e0e0e0;
+	--pi-muted: #a3a3a3;
+	--pi-accent: #4c9aff;
+	--pi-ok: #5cc27b;
+	--pi-warn: #e2b341;
+	--pi-error: #e35d5d;
+	--pi-radius: 8px;
+	--pi-control: 30px;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	background: var(--pi-bg);
+	color: var(--pi-text);
+	font-family: "Segoe UI", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+	font-size: 12px;
+	-webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+.pi {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 12px 10px 20px;
+}
+
+.pi-section {
+	background: var(--pi-panel);
+	border: 1px solid var(--pi-border);
+	border-radius: var(--pi-radius);
+	padding: 12px;
+}
+
+.pi-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 4px;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--pi-muted);
+}
+
+.pi-heading::after {
+	content: "";
+	flex: 1 1 auto;
+	height: 1px;
+	background: linear-gradient(90deg, var(--pi-border), transparent);
+}
+
+.pi-input {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	height: var(--pi-control);
+	background: var(--pi-input);
+	color: var(--pi-text);
+	border: 1px solid var(--pi-input-border);
+	border-radius: 6px;
+	padding: 0 8px;
+	font-size: 12px;
+	font-family: inherit;
+	transition:
+		border-color 0.12s ease,
+		box-shadow 0.12s ease;
+}
+
+.pi-input:hover:not(:disabled) {
+	border-color: #595959;
+}
+
+.pi-input:focus,
+.pi-input:focus-visible {
+	outline: none;
+	border-color: var(--pi-accent);
+	box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.22);
+}
+
+.pi-input:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.pi-input::placeholder {
+	color: #858585;
+}
+
+.pi-row {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-top: 8px;
+}
+
+.pi-row--tight {
+	margin-top: 0;
+	flex-wrap: nowrap;
+}
+
+.pi-button {
+	flex: 1 1 auto;
+	min-height: var(--pi-control);
+	background: #3b3b3b;
+	color: var(--pi-text);
+	border: 1px solid #4d4d4d;
+	border-radius: 6px;
+	padding: 0 10px;
+	font-size: 11.5px;
+	font-weight: 600;
+	font-family: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		background-color 0.12s ease,
+		border-color 0.12s ease;
+}
+
+.pi-button:hover:not(:disabled) {
+	background: #464646;
+	border-color: #5c5c5c;
+}
+
+.pi-button:focus-visible {
+	outline: none;
+	border-color: var(--pi-accent);
+	box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.22);
+}
+
+.pi-button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.pi-button--secondary {
+	background: transparent;
+	border-color: #4a4a4a;
+}
+
+.pi-button--secondary:hover:not(:disabled) {
+	background: #3a3a3a;
+	border-color: #5c5c5c;
+}
+
+.pi-note {
+	margin: 8px 0 0;
+	color: var(--pi-muted);
+	line-height: 1.5;
+	font-size: 11px;
+}
+
+.pi-note--lead {
+	margin: 0 0 4px;
+}
+
+.pi-fields {
+	display: flex;
+	gap: 10px;
+	margin-top: 8px;
+}
+
+.pi-field {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+	margin-top: 8px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	color: var(--pi-muted);
+}
+
+.pi-color {
+	box-sizing: border-box;
+	width: 100%;
+	height: var(--pi-control);
+	padding: 0 2px;
+	background: var(--pi-input);
+	border: 1px solid var(--pi-input-border);
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.pi-color:focus-visible {
+	outline: none;
+	border-color: var(--pi-accent);
+	box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.22);
+}
+
+.pi-color:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.pi-check {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-top: 8px;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--pi-text);
+	cursor: pointer;
+}
+
+.pi-check input[type="checkbox"] {
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	accent-color: var(--pi-accent);
+	cursor: pointer;
+}
+
+.pi-check input[type="checkbox"]:focus-visible {
+	outline: 2px solid var(--pi-accent);
+	outline-offset: 2px;
+}
+
+.pi-check input[type="checkbox"]:disabled {
+	cursor: default;
+}
+
+.pi-profiles {
+	margin-top: 8px;
+	height: auto;
+	padding: 3px;
+}
+
+.pi-profiles option {
+	padding: 5px 7px;
+	border-radius: 4px;
+}
+
+.pi-status {
+	margin: 10px 0 0;
+	min-height: 16px;
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--pi-muted);
+	overflow-wrap: anywhere;
+}
+
+.pi-status[data-tone="ok"] {
+	color: var(--pi-ok);
+}
+
+.pi-status[data-tone="warn"] {
+	color: var(--pi-warn);
+}
+
+.pi-status[data-tone="error"] {
+	color: var(--pi-error);
+}
+
+.pi-field--action {
+	flex: 0 0 96px;
+}
+
+.pi-checkbox-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: 4px;
+}
+
+.pi-checkbox-list .pi-check {
+	margin-top: 4px;
+}
+
+.pi-checkbox-list[data-disabled="true"] {
+	opacity: 0.55;
+}
+
+.pi-checkbox-list[data-disabled="true"] .pi-check {
+	cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pi-input,
+	.pi-button,
+	.pi-color {
+		transition: none;
+	}
+}
+
+.pi-override[hidden] {
+	display: none;
+}
+
+/* sdpi-item labels sit above the control on narrow panels. */
+sdpi-item {
+	--sdpi-item-padding: 5px 0;
+	margin-top: 8px;
+}
+
+sdpi-item:first-of-type {
+	margin-top: 4px;
+}
+
+sdpi-select,
+sdpi-item select {
+	width: 100%;
+}

@@ -1,0 +1,192 @@
+import type { ConfigEntity, ProfileMatchEntity } from "../api/types";
+
+/** Metrics a last-match key or the info bar can show. */
+export const MATCH_FIELDS = [
+	"result",
+	"score",
+	"kda",
+	"kd",
+	"kills",
+	"deaths",
+	"assists",
+	"hs",
+	"rp",
+	"map",
+	"mode",
+] as const;
+// There is no separate "rounds" field: the round score is what `score` shows.
+
+export type MatchField = (typeof MATCH_FIELDS)[number];
+
+export const MATCH_FIELD_LABELS: Record<MatchField, string> = {
+	result: "RESULT",
+	score: "SCORE",
+	kda: "K/D/A",
+	kd: "K/D",
+	kills: "KILLS",
+	deaths: "DEATHS",
+	assists: "ASSISTS",
+	hs: "HS",
+	rp: "RP",
+	map: "MAP",
+	mode: "MODE",
+};
+
+/** Longer labels used in the property inspector. */
+export const MATCH_FIELD_NAMES: Record<MatchField, string> = {
+	result: "Result (win / loss)",
+	score: "Match score",
+	kda: "Kills / deaths / assists",
+	kd: "K/D ratio",
+	kills: "Kills",
+	deaths: "Deaths",
+	assists: "Assists",
+	hs: "Headshots",
+	rp: "RP change",
+	map: "Map",
+	mode: "Mode",
+};
+
+export const MATCH_RESULTS = ["win", "loss", "draw", "abandon", "unknown"] as const;
+
+export type MatchResult = (typeof MATCH_RESULTS)[number];
+
+const RESULT_LABELS: Record<MatchResult, string> = {
+	win: "WIN",
+	loss: "LOSS",
+	draw: "DRAW",
+	abandon: "ABANDON",
+	unknown: "—",
+};
+
+export function isMatchField(value: unknown): value is MatchField {
+	return typeof value === "string" && (MATCH_FIELDS as readonly string[]).includes(value);
+}
+
+/** Normalised, ordered field list: unknown entries dropped, duplicates removed. */
+export function normalizeMatchFields(value: unknown, fallback: readonly MatchField[]): MatchField[] {
+	if (!Array.isArray(value)) return [...fallback];
+	const seen = new Set<MatchField>();
+	for (const entry of value) {
+		if (isMatchField(entry)) seen.add(entry);
+	}
+	return seen.size > 0 ? [...seen] : [...fallback];
+}
+
+/** `club-house` → `Club House`. */
+export function humanizeSlug(slug: string | undefined): string {
+	if (!slug) return "—";
+	return slug
+		.split(/[-_]/)
+		.filter((part) => part.length > 0)
+		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.join(" ");
+}
+
+function normalizeResult(outcome: unknown): MatchResult {
+	switch (typeof outcome === "string" ? outcome.trim().toLowerCase() : "") {
+		case "win":
+		case "won":
+			return "win";
+		case "loss":
+		case "lost":
+			return "loss";
+		case "draw":
+		case "tie":
+			return "draw";
+		case "abandon":
+		case "abandoned":
+			return "abandon";
+		default:
+			return "unknown";
+	}
+}
+
+function formatScore(scores: number[] | undefined): string {
+	if (!Array.isArray(scores) || scores.length < 2) return "—";
+	const [first, second] = scores;
+	if (typeof first !== "number" || typeof second !== "number") return "—";
+	return `${first}:${second}`;
+}
+
+function formatDelta(value: unknown): string {
+	if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+	const rounded = Math.round(value);
+	return rounded > 0 ? `+${rounded}` : String(rounded);
+}
+
+export interface MatchSummary {
+	match: ProfileMatchEntity;
+	result: MatchResult;
+	resultLabel: string;
+	/** Display string per field; `—` when the API does not provide it. */
+	values: Record<MatchField, string>;
+	/** Secondary description: map, mode and result. */
+	caption: string;
+	/** Round score, e.g. `4:2`; also what the `score` field shows. */
+	rounds: string;
+}
+
+/**
+ * Turns one `GET /profiles/{id}/matches` row into display strings. Pure: the map
+ * and mode labels come from the config payload, nothing is fetched here.
+ */
+export function summarizeMatch(match: ProfileMatchEntity, config: ConfigEntity | undefined): MatchSummary {
+	const player = match.player_summary;
+	const result = normalizeResult(player?.outcome);
+	const map = humanizeSlug(match.map);
+	const mode = config?.modes?.[match.mode]?.display ?? humanizeSlug(match.mode);
+	const kills = Number.isFinite(player?.kills) ? player.kills : 0;
+	const deaths = Number.isFinite(player?.deaths) ? player.deaths : 0;
+	const assists = Number.isFinite(player?.assists) ? player.assists : 0;
+	const headshots = Number.isFinite(player?.headshots) ? player.headshots : 0;
+	const rounds = `${player?.round_wins ?? 0}:${player?.round_losses ?? 0}`;
+
+	return {
+		match,
+		result,
+		resultLabel: RESULT_LABELS[result],
+		rounds,
+		caption: `${map} · ${RESULT_LABELS[result]}`,
+		values: {
+			result: RESULT_LABELS[result],
+			score: formatScore(match.scores),
+			kda: `${kills}/${deaths}/${assists}`,
+			kd: deaths === 0 ? `${kills}` : (kills / deaths).toFixed(2),
+			kills: String(kills),
+			deaths: String(deaths),
+			assists: String(assists),
+			hs: `${headshots}`,
+			rp: formatDelta(match.ranked_session?.rank_points_delta),
+			map,
+			mode,
+		},
+	};
+}
+
+/** Compact single line for the info bar, e.g. `WIN · 4:2 · 8/5/2`. */
+export function matchLine(summary: MatchSummary, fields: readonly MatchField[], limit = 34): string {
+	const parts: string[] = [];
+	for (const field of fields) {
+		const value = summary.values[field];
+		if (!value || value === "—") continue;
+		parts.push(value);
+	}
+	if (parts.length === 0) return "No match data";
+	const line = parts.join(" · ");
+	return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
+}
+
+/** Key caption for one match field. */
+export function matchCaption(summary: MatchSummary, field: MatchField): string {
+	switch (field) {
+		case "map":
+			return summary.resultLabel;
+		case "mode":
+			return summary.rounds === "0:0" ? summary.resultLabel : `${summary.resultLabel} · ${summary.rounds}`;
+		case "rp":
+			return summary.match.playlist ? humanizeSlug(summary.match.playlist).toUpperCase() : "LAST MATCH";
+		default:
+			return summary.caption.toUpperCase();
+	}
+}

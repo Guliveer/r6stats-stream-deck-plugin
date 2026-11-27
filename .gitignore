@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.tgz
+*.streamDeckPlugin
+.research/
+.DS_Store
+*.log
+
+# Built plugin output
+com.guliveer.r6stats.sdPlugin/bin/
+com.guliveer.r6stats.sdPlugin/logs/

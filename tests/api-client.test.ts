@@ -1,0 +1,243 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { StatsApiClient } from "../src/api/client";
+import { StatsApiError } from "../src/api/errors";
+import { configFixture, matchesFixture, profileFixture, searchFixture, summaryFixture } from "./fixtures/stats-cc";
+import { createFetchMock, jsonResponse, queryOf } from "./helpers/http";
+
+function makeClient(
+	responses: Parameters<typeof createFetchMock>[0],
+	overrides: Partial<{ timeoutMs: number; maxRetries: number }> = {},
+) {
+	const mock = createFetchMock(responses);
+	const sleep = vi.fn(async () => undefined);
+	const client = new StatsApiClient({
+		fetchImpl: mock.fetchImpl,
+		sleep,
+		maxRetries: overrides.maxRetries ?? 1,
+		timeoutMs: overrides.timeoutMs ?? 1_000,
+	});
+	return { client, mock, sleep };
+}
+
+describe("StatsApiClient", () => {
+	it("sends the accept header and query parameters", async () => {
+		const { client, mock } = makeClient([jsonResponse({ body: summaryFixture })]);
+
+		const summary = await client.getSummary({
+			profileId: "f67508fb-fd32-414e-8c8c-e1dff7b2eb92",
+			playlist: "ranked",
+			startDate: "2025-07-14T00:00:00.000Z",
+			endDate: "2025-07-15T00:00:00.000Z",
+		});
+
+		expect(summary).toEqual(summaryFixture);
+		expect(mock.requests).toHaveLength(1);
+		const request = mock.requests[0]!;
+		expect(request.headers["x-api-key"]).toBeUndefined();
+		expect(request.headers.accept).toBe("application/json");
+		expect(
+			request.url.startsWith("https://api.stats.cc/siege/v2/profiles/f67508fb-fd32-414e-8c8c-e1dff7b2eb92/summary"),
+		).toBe(true);
+		const query = queryOf(request.url);
+		expect(query.get("playlist")).toBe("ranked");
+		expect(query.get("start_date")).toBe("2025-07-14T00:00:00.000Z");
+		expect(query.get("end_date")).toBe("2025-07-15T00:00:00.000Z");
+	});
+
+	it("loads config without an API key", async () => {
+		const mock = createFetchMock([jsonResponse({ body: configFixture })]);
+		const client = new StatsApiClient({ fetchImpl: mock.fetchImpl });
+		const config = await client.getConfig();
+
+		expect(config.constants.slugs.current_season).toBe("system-override");
+		expect(mock.requests[0]?.headers["x-api-key"]).toBeUndefined();
+	});
+
+	it("sends anonymous requests when no key is configured", async () => {
+		const mock = createFetchMock([jsonResponse({ body: summaryFixture })]);
+		const client = new StatsApiClient({ fetchImpl: mock.fetchImpl });
+
+		const summary = await client.getSummary({
+			profileId: "id",
+			startDate: "2025-07-14T00:00:00Z",
+			endDate: "2025-07-15T00:00:00Z",
+		});
+
+		expect(summary.matches).toBe(summaryFixture.matches);
+		expect(mock.callCount).toBe(1);
+		expect(mock.requests[0]?.headers["x-api-key"]).toBeUndefined();
+	});
+
+	it("maps 401 to unauthorized without leaking the key", async () => {
+		const { client } = makeClient([
+			jsonResponse({ status: 401, body: { kind: "unauthorized", message: "Unauthorized" } }),
+		]);
+
+		const error = await client.getProfile("id").catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(StatsApiError);
+		expect((error as StatsApiError).kind).toBe("unauthorized");
+	});
+
+	it("maps 403 missing_scope and keeps the API error kind", async () => {
+		const { client } = makeClient([
+			jsonResponse({
+				status: 403,
+				body: { kind: "missing_scope", message: "API key lacks the scope this route needs" },
+			}),
+		]);
+
+		const error = (await client.getMatches({ profileId: "id" }).catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.kind).toBe("missing_scope");
+		expect(error.code).toBe("missing_scope");
+		expect(error.status).toBe(403);
+	});
+
+	it("reports unknown_profile from a 404 response", async () => {
+		const { client } = makeClient([
+			jsonResponse({ status: 404, body: { kind: "unknown_profile", message: "Profile not found" } }),
+		]);
+
+		const error = (await client.getProfile("missing").catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.kind).toBe("not_found");
+		expect(error.code).toBe("unknown_profile");
+	});
+
+	it("retries a 429 once when the server asks for a short wait", async () => {
+		const { client, mock, sleep } = makeClient([
+			jsonResponse({
+				status: 429,
+				headers: { "Retry-After": "1", "RateLimit-Limit": "60", "RateLimit-Remaining": "0", "RateLimit-Reset": "30" },
+				body: { kind: "rate_limited", message: "Too many requests" },
+			}),
+			jsonResponse({ body: summaryFixture }),
+		]);
+
+		const summary = await client.getSummary({
+			profileId: "id",
+			startDate: "2025-07-14T00:00:00Z",
+			endDate: "2025-07-15T00:00:00Z",
+		});
+
+		expect(summary.matches).toBe(20);
+		expect(mock.callCount).toBe(2);
+		expect(sleep).toHaveBeenCalledWith(1000);
+	});
+
+	it("does not retry a 429 that asks for a long wait, and exposes the delay", async () => {
+		const { client, mock } = makeClient([
+			jsonResponse({
+				status: 429,
+				headers: { "Retry-After": "45", "RateLimit-Limit": "60", "RateLimit-Remaining": "0", "RateLimit-Reset": "45" },
+				body: { kind: "rate_limited", message: "Too many requests" },
+			}),
+		]);
+
+		const error = (await client.getMatches({ profileId: "id" }).catch((caught: unknown) => caught)) as StatsApiError;
+
+		expect(error.kind).toBe("rate_limited");
+		expect(error.retryAfterSeconds).toBe(45);
+		expect(error.rateLimit?.remaining).toBe(0);
+		expect(mock.callCount).toBe(1);
+	});
+
+	it("retries a 503 once and then surfaces the server error", async () => {
+		const { client, mock } = makeClient([
+			jsonResponse({ status: 503, body: { kind: "overloaded", message: "Overloaded" } }),
+			jsonResponse({ status: 503, body: { kind: "timeout", message: "Timed out" } }),
+		]);
+
+		const error = (await client.getMatches({ profileId: "id" }).catch((caught: unknown) => caught)) as StatsApiError;
+
+		expect(error.kind).toBe("server");
+		expect(mock.callCount).toBe(2);
+	});
+
+	it("retries network failures once, then reports a network error", async () => {
+		const { client, mock } = makeClient([
+			() => Promise.reject(new Error("ECONNREFUSED")),
+			() => Promise.reject(new Error("ECONNREFUSED")),
+		]);
+
+		const error = (await client.getMatches({ profileId: "id" }).catch((caught: unknown) => caught)) as StatsApiError;
+
+		expect(error.kind).toBe("network");
+		expect(mock.callCount).toBe(2);
+	});
+
+	it("aborts a request that exceeds the timeout", async () => {
+		// The fake transport only settles when the client aborts the request.
+		const fetchImpl = vi.fn(
+			(_url: string, init?: RequestInit) =>
+				new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener("abort", () => reject(new Error("The operation was aborted")));
+				}),
+		);
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			timeoutMs: 10,
+			maxRetries: 0,
+			sleep: async () => undefined,
+		});
+
+		const error = (await client.getMatches({ profileId: "id" }).catch((caught: unknown) => caught)) as StatsApiError;
+
+		expect(error.kind).toBe("timeout");
+		expect(fetchImpl).toHaveBeenCalledTimes(1);
+	});
+
+	it("rejects invalid JSON as an invalid response", async () => {
+		const { client } = makeClient([jsonResponse({ rawBody: "<html>not json</html>" })]);
+
+		const error = (await client.getConfig().catch((caught: unknown) => caught)) as StatsApiError;
+
+		expect(error.kind).toBe("invalid_response");
+	});
+
+	it("rejects a payload that does not match the schema", async () => {
+		const { client } = makeClient([jsonResponse({ body: { matches: "not-a-number" } })]);
+
+		const error = (await client
+			.getSummary({ profileId: "id", startDate: "2025-07-14T00:00:00Z", endDate: "2025-07-15T00:00:00Z" })
+			.catch((caught: unknown) => caught)) as StatsApiError;
+
+		expect(error.kind).toBe("invalid_response");
+	});
+
+	it("paginates the match history with the before cursor", async () => {
+		const { client, mock } = makeClient([jsonResponse({ body: matchesFixture })]);
+
+		const matches = await client.getMatches({
+			profileId: "f67508fb-fd32-414e-8c8c-e1dff7b2eb92",
+			playlist: "ranked",
+			season: "system-override",
+			before: "7d1faf77-1b21-4ad3-b6df-3368e087a9f4",
+			limit: 20,
+		});
+
+		expect(matches).toHaveLength(3);
+		const query = queryOf(mock.requests[0]!.url);
+		expect(query.get("before")).toBe("7d1faf77-1b21-4ad3-b6df-3368e087a9f4");
+		expect(query.get("season")).toBe("system-override");
+		expect(query.get("playlist")).toBe("ranked");
+		expect(query.get("limit")).toBe("20");
+	});
+
+	it("parses profiles from the search endpoint", async () => {
+		const { client, mock } = makeClient([jsonResponse({ body: searchFixture })]);
+
+		const results = await client.searchProfiles({ username: "KingGeorge", platform: "pc" });
+
+		expect(results[0]?.profile.username).toBe("KingGeorge");
+		const query = queryOf(mock.requests[0]!.url);
+		expect(query.get("username")).toBe("KingGeorge");
+		expect(query.get("platform")).toBe("pc");
+		expect(query.get("include_aliases")).toBe("true");
+	});
+
+	it("parses a full profile", async () => {
+		const { client } = makeClient([jsonResponse({ body: profileFixture })]);
+		const profile = await client.getProfile("f67508fb-fd32-414e-8c8c-e1dff7b2eb92");
+		expect(profile.ranked_season_records["system-override"]?.rank).toBe("v7-gold-ii");
+	});
+});

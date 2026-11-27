@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify plugin
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Build plugin
+        run: npm run build
+
+      - name: Validate Stream Deck manifest
+        run: npx streamdeck validate com.guliveer.r6stats.sdPlugin --no-update-check
+
+      - name: Upload built plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-build
+          path: |
+            com.guliveer.r6stats.sdPlugin/bin/plugin.js
+            com.guliveer.r6stats.sdPlugin/manifest.json
+          retention-days: 7

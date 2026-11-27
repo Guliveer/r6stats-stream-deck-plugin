@@ -1,0 +1,9 @@
+node_modules/
+coverage/
+package-lock.json
+com.guliveer.r6stats.sdPlugin/bin/
+com.guliveer.r6stats.sdPlugin/logs/
+ui/sdpi-components.js
+.research/
+*.tgz
+com.guliveer.r6stats.sdPlugin/layouts/dynamic/

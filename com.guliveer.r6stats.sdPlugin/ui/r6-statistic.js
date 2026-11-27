@@ -1,0 +1,440 @@
+/* Property inspector for the R6 Statistic action. Plain browser JavaScript: no build step. */
+(function () {
+	"use strict";
+
+	const client = SDPIComponents.streamDeckClient;
+
+	/** Statistics the gauge ring can draw. */
+	const GAUGE_METRICS = ["kd", "headshot-percentage", "win-rate"];
+	/** Statistics painted from the season record: no period, playlist or display style. */
+	const RANK_METRICS = ["rank", "peak-rank"];
+
+	const elements = {
+		backgroundColor: document.getElementById("backgroundColor"),
+		resetBackground: document.getElementById("resetBackground"),
+		backgroundState: document.getElementById("backgroundState"),
+		platform: document.getElementById("platform"),
+		username: document.getElementById("username"),
+		search: document.getElementById("search"),
+		profiles: document.getElementById("profiles"),
+		profileState: document.getElementById("profileState"),
+		refreshInterval: document.getElementById("refreshInterval"),
+		saveSettings: document.getElementById("saveSettings"),
+		validate: document.getElementById("validate"),
+		status: document.getElementById("status"),
+		pressAction: document.getElementById("pressAction"),
+		displayStyle: document.getElementById("displayStyle"),
+		periodItem: document.getElementById("periodItem"),
+		playlistItem: document.getElementById("playlistItem"),
+		displayItem: document.getElementById("displayItem"),
+		displayGaugeOption: document.getElementById("displayGaugeOption"),
+		rankNote: document.getElementById("rankNote"),
+		pressPeriodOption: document.getElementById("pressPeriodOption"),
+		pressPlaylistOption: document.getElementById("pressPlaylistOption"),
+		pressDisplayOption: document.getElementById("pressDisplayOption"),
+		gaugeSection: document.getElementById("gaugeSection"),
+		gaugeBounds: document.getElementById("gaugeBounds"),
+		gaugeMin: document.getElementById("gaugeMin"),
+		gaugeMax: document.getElementById("gaugeMax"),
+	};
+
+	/** Pending profile selection, persisted when the user picks a search result. */
+	let pendingProfile = null;
+	let searchRequestId = 0;
+	/** Last settings read from Stream Deck, used when writing the background colour. */
+	let currentSettings = {};
+
+	function setStatus(message, tone) {
+		elements.status.textContent = message || "";
+		if (tone) {
+			elements.status.setAttribute("data-tone", tone);
+		} else {
+			elements.status.removeAttribute("data-tone");
+		}
+	}
+
+	function toneForValidation(status) {
+		if (status === "ok") return "ok";
+		if (status === "rate-limited" || status === "invalid-settings") return "warn";
+		return "error";
+	}
+
+	async function readGlobalSettings() {
+		try {
+			return (await client.getGlobalSettings()) || {};
+		} catch {
+			return {};
+		}
+	}
+
+	async function writeGlobalSettings(patch) {
+		const current = await readGlobalSettings();
+		await client.setGlobalSettings(Object.assign({}, current, patch));
+		return Object.assign({}, current, patch);
+	}
+
+	function renderPlatforms(platforms, selected) {
+		elements.platform.replaceChildren();
+		const seen = new Set();
+		for (const platform of platforms) {
+			if (!platform || !platform.slug || seen.has(platform.slug)) continue;
+			seen.add(platform.slug);
+			const option = document.createElement("option");
+			option.value = platform.slug;
+			option.textContent = platform.display || platform.slug;
+			elements.platform.append(option);
+		}
+		elements.platform.value = seen.has(selected) ? selected : seen.has("pc") ? "pc" : selected;
+	}
+
+	function renderProfileState(profileName) {
+		elements.profileState.textContent = profileName ? `Showing ${profileName}.` : "No player selected yet.";
+	}
+
+	async function applyContext(context) {
+		renderPlatforms(context.platforms || [], context.platform || "pc");
+		elements.refreshInterval.value = String(context.refreshInterval || 300);
+		pendingProfile = context.profileId
+			? { id: context.profileId, username: context.profileName || context.profileId }
+			: null;
+		renderProfileState(context.profileName);
+	}
+
+	function applyBackground(value) {
+		const custom = typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+		elements.backgroundColor.value = custom ? value : "#1a1f27";
+		elements.backgroundState.textContent = custom ? "Custom background." : "Default dark background.";
+	}
+
+	async function saveBackground(value) {
+		currentSettings = Object.assign({}, currentSettings, { backgroundColor: value });
+		try {
+			await client.setSettings(currentSettings);
+		} catch {
+			setStatus("Could not save the background colour.", "error");
+			return;
+		}
+		applyBackground(value);
+	}
+
+	/** One press action at a time: nothing, or the next value of one setting. */
+	function applyPressAction() {
+		const field = Array.isArray(currentSettings.cycleFields) ? currentSettings.cycleFields[0] : undefined;
+		const metric = typeof currentSettings.metric === "string" ? currentSettings.metric : "kd";
+		const usable = RANK_METRICS.includes(metric) ? ["refresh", "metric"] : null;
+		const value = currentSettings.pressCycle === true && typeof field === "string" ? field : "refresh";
+		elements.pressAction.value = usable && !usable.includes(value) ? "refresh" : value;
+	}
+
+	async function saveActionSettings(patch) {
+		currentSettings = Object.assign({}, currentSettings, patch);
+		try {
+			await client.setSettings(currentSettings);
+		} catch {
+			setStatus("Could not save the key settings.", "error");
+			return;
+		}
+		applyPressAction();
+	}
+
+	/**
+	 * Hides controls the selected statistic cannot use: rank keys ignore period and
+	 * playlist, and only a few statistics can be drawn as a gauge ring.
+	 */
+	function applySupport(settings) {
+		const metric = typeof settings.metric === "string" ? settings.metric : "kd";
+		const rank = RANK_METRICS.includes(metric);
+		const gaugeMetric = GAUGE_METRICS.includes(metric);
+		elements.periodItem.hidden = rank;
+		elements.playlistItem.hidden = rank;
+		elements.displayItem.hidden = rank;
+		elements.rankNote.hidden = !rank;
+		elements.displayGaugeOption.hidden = !gaugeMetric;
+		elements.displayGaugeOption.disabled = !gaugeMetric;
+		elements.pressPeriodOption.hidden = rank;
+		elements.pressPlaylistOption.hidden = rank;
+		elements.pressDisplayOption.hidden = rank;
+
+		const field = Array.isArray(settings.cycleFields) ? settings.cycleFields[0] : undefined;
+		const unsupportedPress =
+			rank && settings.pressCycle === true && ["period", "playlist", "displayStyle"].includes(field);
+		if (unsupportedPress) void saveActionSettings({ pressCycle: false, cycleFields: [] });
+	}
+
+	/** The gauge section only appears where the key can actually draw a ring. */
+	function applyGauge(settings) {
+		const metric = typeof settings.metric === "string" ? settings.metric : "kd";
+		let style = typeof settings.displayStyle === "string" ? settings.displayStyle : "label-value";
+		const custom = settings.gaugeRange === "manual";
+		applySupport(settings);
+
+		// A gauge saved for a statistic that cannot draw one falls back to the plain layout.
+		if (style === "gauge" && !GAUGE_METRICS.includes(metric)) {
+			style = "label-value";
+			if (settings.displayStyle !== "label-value") {
+				currentSettings = Object.assign({}, settings, { displayStyle: "label-value" });
+				void client.setSettings(currentSettings).catch(() => setStatus("Could not save the display style.", "error"));
+			}
+		}
+		elements.displayStyle.value = style;
+		const applicable = style === "gauge" && GAUGE_METRICS.includes(metric);
+		elements.gaugeSection.hidden = !applicable;
+		elements.gaugeBounds.hidden = !applicable || !custom;
+		elements.gaugeMin.disabled = !applicable || !custom;
+		elements.gaugeMax.disabled = !applicable || !custom;
+
+		const min = Number(settings.gaugeMin);
+		const max = Number(settings.gaugeMax);
+		elements.gaugeMin.value =
+			settings.gaugeMin === null || settings.gaugeMin === undefined || !Number.isFinite(min) ? "" : String(min);
+		elements.gaugeMax.value =
+			settings.gaugeMax === null || settings.gaugeMax === undefined || !Number.isFinite(max) ? "" : String(max);
+	}
+
+	/** Writes one gauge bound, re-reading settings so other controls are not reverted. */
+	async function saveGaugeBound(key, raw) {
+		const parsed = raw.trim() === "" ? null : Number(raw);
+		const value = parsed !== null && Number.isFinite(parsed) ? parsed : null;
+		let latest = currentSettings;
+		try {
+			const payload = await client.getSettings();
+			latest = payload && payload.settings ? payload.settings : currentSettings;
+		} catch {
+			// Fall back to the last known settings.
+		}
+		const patch = {};
+		patch[key] = value;
+		currentSettings = Object.assign({}, latest, patch);
+		try {
+			await client.setSettings(currentSettings);
+		} catch {
+			setStatus("Could not save the gauge range.", "error");
+			return;
+		}
+		applyGauge(currentSettings);
+	}
+
+	async function refreshActionSettings() {
+		try {
+			const payload = await client.getSettings();
+			currentSettings = payload && payload.settings ? payload.settings : {};
+			applyBackground(currentSettings.backgroundColor);
+			applyPressAction();
+			applyGauge(currentSettings);
+		} catch {
+			applyPressAction();
+		}
+	}
+
+	function sendToPlugin(payload) {
+		return client.send("sendToPlugin", payload);
+	}
+
+	function requestContext() {
+		return sendToPlugin({ event: "context" });
+	}
+
+	function requestValidation() {
+		setStatus("Checking the key and profile…");
+		return sendToPlugin({ event: "validate" });
+	}
+
+	function renderProfiles(results) {
+		elements.profiles.replaceChildren();
+		if (!results || results.length === 0) {
+			elements.profiles.hidden = true;
+			setStatus("No profiles matched that username.", "warn");
+			return;
+		}
+		for (const result of results) {
+			const option = document.createElement("option");
+			option.value = result.id;
+			const rank = result.rank ? ` · ${result.rank}` : "";
+			option.textContent = `${result.username} (${result.platform}, lvl ${result.level})${rank}`;
+			elements.profiles.append(option);
+			option.dataset.username = result.username;
+		}
+		elements.profiles.hidden = false;
+		setStatus(`${results.length} profile${results.length === 1 ? "" : "s"} found. Select the right one.`);
+	}
+
+	async function selectProfile() {
+		const option = elements.profiles.selectedOptions[0];
+		if (!option) return;
+		const profileId = option.value;
+		const profileName = option.dataset.username || option.textContent;
+		pendingProfile = { id: profileId, username: profileName };
+		await writeGlobalSettings({ profileId: profileId, profileName: profileName });
+		renderProfileState(profileName);
+		await requestValidation();
+	}
+
+	elements.search.addEventListener("click", async () => {
+		const username = elements.username.value.trim();
+		if (!username) {
+			setStatus("Enter an Ubisoft username to search for.", "warn");
+			return;
+		}
+		searchRequestId += 1;
+		elements.search.disabled = true;
+		setStatus("Searching Stats.CC…");
+		try {
+			await sendToPlugin({
+				event: "search-profiles",
+				requestId: String(searchRequestId),
+				username: username,
+				platform: elements.platform.value || "pc",
+			});
+		} finally {
+			elements.search.disabled = false;
+		}
+	});
+
+	elements.username.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			elements.search.click();
+		}
+	});
+
+	elements.profiles.addEventListener("change", () => {
+		void selectProfile();
+	});
+
+	elements.backgroundColor.addEventListener("change", () => {
+		void saveBackground(elements.backgroundColor.value);
+	});
+
+	elements.resetBackground.addEventListener("click", () => {
+		void saveBackground("");
+	});
+
+	elements.gaugeMin.addEventListener("change", () => void saveGaugeBound("gaugeMin", elements.gaugeMin.value));
+	elements.gaugeMax.addEventListener("change", () => void saveGaugeBound("gaugeMax", elements.gaugeMax.value));
+
+	// sdpi-select elements persist on their own; re-read them so the gauge section
+	// follows the Display and Statistic choices immediately.
+	document.addEventListener(
+		"change",
+		(event) => {
+			const target = event.target;
+			if (target && target.closest && target.closest("sdpi-select")) {
+				window.setTimeout(() => void refreshActionSettings(), 80);
+			}
+		},
+		true,
+	);
+
+	elements.displayStyle.addEventListener("change", () => {
+		void saveActionSettings({ displayStyle: elements.displayStyle.value }).then(() => applyGauge(currentSettings));
+	});
+
+	elements.pressAction.addEventListener("change", () => {
+		const value = elements.pressAction.value;
+		void saveActionSettings({
+			pressCycle: value !== "refresh",
+			cycleFields: value === "refresh" ? [] : [value],
+		});
+	});
+
+	elements.saveSettings.addEventListener("click", async () => {
+		const refresh = Number.parseInt(elements.refreshInterval.value, 10);
+		if (!Number.isFinite(refresh) || refresh < 60 || refresh > 3600) {
+			setStatus("Default refresh must be between 60 and 3600 seconds.", "error");
+			return;
+		}
+		const patch = {
+			platform: elements.platform.value || "pc",
+			refreshInterval: refresh,
+		};
+		if (pendingProfile) {
+			patch.profileId = pendingProfile.id;
+			patch.profileName = pendingProfile.username;
+		}
+		await writeGlobalSettings(patch);
+		setStatus("Settings saved.", "ok");
+		await requestContext();
+	});
+
+	elements.validate.addEventListener("click", () => {
+		void requestValidation();
+	});
+
+	client.sendToPropertyInspector.subscribe((event) => {
+		const payload = event && event.payload ? event.payload : {};
+		switch (payload.event) {
+			case "context":
+				void applyContext(payload);
+				break;
+			case "profiles":
+				renderProfiles(payload.results);
+				break;
+			case "validation":
+				setStatus(payload.message || "Validation finished.", toneForValidation(payload.status));
+				if (payload.status === "ok" && payload.profile) {
+					pendingProfile = { id: payload.profile.id, username: payload.profile.username };
+					renderProfileState(payload.profile.username);
+				}
+				break;
+			case "error":
+				setStatus(payload.message || "Something went wrong.", "error");
+				break;
+			default:
+				break;
+		}
+	});
+
+	client.didReceiveSettings.subscribe((event) => {
+		const settings = event && event.payload && event.payload.settings ? event.payload.settings : {};
+		currentSettings = settings;
+		applyBackground(settings.backgroundColor);
+		applyPressAction();
+		applyGauge(settings);
+	});
+
+	// Hydrate once the socket is registered; requests before that have nowhere to go.
+	void (async function initialise() {
+		try {
+			await client.getConnectionInfo();
+		} catch {
+			// Registration failure is reported by Stream Deck itself.
+		}
+		await requestContext();
+		await refreshActionSettings();
+	})();
+})();
+
+/* Plugin-wide accent and the per-key player override (shared helpers). */
+(function () {
+	"use strict";
+	const client = SDPIComponents.streamDeckClient;
+	const mode = document.getElementById("globalAccentMode");
+	const color = document.getElementById("globalAccentColor");
+	const reset = document.getElementById("resetGlobalAccent");
+	const DEFAULTS = "#e4b33f";
+
+	function apply(value) {
+		const custom = typeof value === "string" && value !== "rank" && /^#[0-9a-f]{6}$/i.test(value);
+		mode.value = custom ? "custom" : "rank";
+		color.value = custom ? value : DEFAULTS;
+		color.disabled = !custom;
+	}
+
+	mode.addEventListener("change", async () => {
+		const custom = mode.value === "custom";
+		color.disabled = !custom;
+		await window.PiUtils.writeGlobal(client, { accentColor: custom ? color.value : "rank" });
+	});
+	color.addEventListener("change", () => {
+		if (mode.value === "custom") void window.PiUtils.writeGlobal(client, { accentColor: color.value });
+	});
+	reset.addEventListener("click", async () => {
+		apply("rank");
+		await window.PiUtils.writeGlobal(client, { accentColor: "rank" });
+	});
+	client.sendToPropertyInspector.subscribe((event) => {
+		const payload = event && event.payload;
+		if (payload && payload.event === "context") apply(payload.accentColor);
+	});
+	window.PiPlayerOverride.init(client);
+})();
