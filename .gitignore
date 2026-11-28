@@ -10,3 +10,6 @@ coverage/
 # Built plugin output
 com.guliveer.r6stats.sdPlugin/bin/
 com.guliveer.r6stats.sdPlugin/logs/
+
+# Neo info bar layouts generated at runtime from the plugin settings
+com.guliveer.r6stats.sdPlugin/layouts/dynamic/
