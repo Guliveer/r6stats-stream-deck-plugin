@@ -1,12 +1,17 @@
-# R6 Stats — Stream Deck plugin
+# R6 Stats for Stream Deck
 
-Show individual Rainbow Six Siege statistics from [Stats.CC](https://stats.cc) on individual
-Stream Deck keys, and your current rank on the Stream Deck Neo info bar. Every key picks its own
-metric, period, playlist, background colour and display style, and refreshes automatically. Separate
-keys open your profile on Stats.CC or the Tracker Network.
+**Your Rainbow Six Siege numbers, live on your deck.**
 
-The plugin is a single Stream Deck plugin: no backend, no local server, no database, no additional
-software. Its Node.js runtime talks directly to the Stats.CC Siege API.
+![License: MIT](https://img.shields.io/badge/license-MIT-2f855a)
+![Stream Deck 7.6+](https://img.shields.io/badge/Stream%20Deck-7.6%2B-6c5ce7)
+
+K/D, RP change, win rate, kills, deaths, matches and headshot percentage — straight from
+[Stats.CC](https://stats.cc), on a key, kept fresh while you play. Every key chooses its own metric,
+period and playlist, a Stream Deck Neo info bar shows the rank you are grinding for, and two more
+actions put your last match and your profile one press away.
+
+One plugin folder. No backend, no local server, no database, no account, no API key — the plugin talks
+directly to the Stats.CC Siege API and keeps its own cache.
 
 <!--
 Screenshots (add real captures before publishing):
@@ -15,7 +20,43 @@ Screenshots (add real captures before publishing):
 ![Stats.CC account settings](docs/screenshots/account-settings.png)
 -->
 
-## Features
+## Install from the Release
+
+1. Open **[Releases](https://github.com/Guliveer/r6stats-stream-deck-plugin/releases)** and take the
+   newest one.
+2. In its **Assets** list, download **`com.guliveer.r6stats.streamDeckPlugin`** — the plugin file, not
+   the source archives.
+3. Double-click the downloaded file. Stream Deck installs it and **R6 Stats** shows up in the actions
+   list.
+
+There is nothing to unzip and nothing to sign up for. You only need the Stream Deck app, version 7.6 or
+newer, running on the same machine. If double-clicking does nothing, start Stream Deck and try again —
+an installed plugin appears under **Stream Deck → Preferences → Plugins**.
+
+## First key in two minutes
+
+1. Drag **R6 Statistic** onto any key.
+2. Open the key's settings, type your Ubisoft username under **Plugin defaults**, press **Search** and
+   pick your profile. That one search feeds every key, the info bar and the link keys.
+3. Pick the statistic, period and playlist for this key. It starts refreshing on its own.
+
+That is the whole setup. Adding **R6 Last Match**, **R6 Profile Link** and **R6 Rank (Infobar)** next to
+it needs no extra configuration: they reuse the player you just selected.
+
+## Why this one
+
+- **No sign-up, no API key, no server.** Install the file and search your username; that is the whole
+  onboarding. Nothing to host, nothing to keep updated besides the plugin itself.
+- **Your deck, your layout.** Each key owns its statistic, period, playlist, colours and motion, so one
+  key can chase your ranked RP while the next one shows win rate over the last week.
+- **No fake numbers.** When there is nothing to show, the key says so (`No matches`, `Not ranked`,
+  `History limit`) instead of printing a confident `0`.
+- **Quiet when nothing changed.** A key is repainted only when its image actually differs, and motion
+  stops the moment the value settles.
+- **Private by default.** No analytics, no telemetry, no third-party scripts; the plugin only talks to
+  Stats.CC.
+
+## What you get
 
 - **One universal action, many keys.** Add “R6 Statistic” as often as you like; each key keeps its own
   metric, period, playlist, refresh override and display style. Changing one key never affects another.
@@ -58,13 +99,6 @@ Screenshots (add real captures before publishing):
 | Stream Deck app            | 7.6 or newer (SDK 3 plugin; Neo info bar support needs 7.6)              |
 | Device                     | Any key-based Stream Deck, including Stream Deck Neo (the target device) |
 | Node.js (development only) | 24                                                                       |
-
-## Installation
-
-1. Download `com.guliveer.r6stats.streamDeckPlugin` from a release (or build it locally, see
-   [Building](#building-and-packaging)).
-2. Double-click the file. Stream Deck installs the plugin and adds **R6 Stats** to the actions list.
-3. Drag **R6 Statistic** onto a key, open its settings, and follow the configuration guide below.
 
 ## Configuration
 
@@ -419,7 +453,7 @@ the development build directly. Logs appear in `com.guliveer.r6stats.sdPlugin/lo
 npm test
 ```
 
-244 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
+281 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
 request deduplication), the cache, period resolution and DST handling, every metric calculation, match
 filtering/aggregation, rendering and formatting, settings normalisation, the statistics service and the
 action itself (per-key isolation, shared requests, no redundant repaints, no key leakage into logs).
@@ -487,7 +521,8 @@ that take validated API data. Only the action touches Stream Deck.
 
 1. Update the version in `com.guliveer.r6stats.sdPlugin/manifest.json` and `package.json`.
 2. Run the full check locally: `npm run typecheck && npm run lint && npm run format:check && npm test && npm run build`.
-3. Commit, then tag the version, for example `git tag v1.0.0 && git push origin v1.0.0`.
+3. Commit, then tag the version with a leading `v` (the tag pattern the workflow listens for), for
+   example `git tag v1.0.0.0 && git push origin v1.0.0.0`.
 4. The `Release` workflow runs the same checks, validates the plugin, packages
    `com.guliveer.r6stats.streamDeckPlugin` and attaches it to a GitHub release.
 
