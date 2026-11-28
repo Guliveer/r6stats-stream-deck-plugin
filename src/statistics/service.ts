@@ -153,6 +153,30 @@ export class StatisticsService {
 	}
 
 	/**
+	 * Gauge ends for one statistic. The statistic key asks for them through
+	 * `evaluate`; the last-match key needs them for a value that comes from a single
+	 * match instead, so it resolves the same range on its own.
+	 */
+	async getMetricBounds(
+		profileId: string,
+		metric: MetricId,
+		playlist: PlaylistFilter,
+		range: GaugePreset,
+		timezone: string,
+	): Promise<MetricBounds | undefined> {
+		const config = await this.getConfig();
+		const playlistSlug = resolvePlaylistSlug(playlist, config);
+		const seasonStart = currentSeason(config)?.started_at;
+		return this.loadBounds(
+			{ profileId, metric, period: "24h", playlist, timezone, boundsRange: range },
+			playlistSlug,
+			config.constants.slugs.current_season,
+			seasonStart,
+			config,
+		);
+	}
+
+	/**
 	 * Most recent match of the selected playlist, for the last-match key and the info
 	 * bar's second line. Shares the cache with the statistic keys.
 	 */

@@ -5,34 +5,21 @@
 	const client = SDPIComponents.streamDeckClient;
 	const U = window.PiUtils;
 
-	const MATCH_FIELDS = [
-		["result", "Result"],
-		["score", "Match score"],
-		["kda", "Kills / deaths / assists"],
-		["kd", "K/D ratio"],
-		["kills", "Kills"],
-		["deaths", "Deaths"],
-		["assists", "Assists"],
-		["hs", "Headshots"],
-		["rp", "RP change"],
-		["map", "Map"],
-		["mode", "Mode"],
-	];
-
 	const DEFAULTS = {
 		backgroundColor: "#10141b",
 		textColor: "#f5f7fa",
 		accentColor: "#e4b33f",
 		accentMode: "plugin",
+		line1: "rank",
+		line2: "rp",
 		align: "left",
 		titleOffsetX: 0,
 		titleOffsetY: 0,
-		matchPlaylist: "all",
-		matchCycleSeconds: 6,
-		matchFields: ["kda", "rp", "score"],
 		globalAccent: "rank",
 		refreshInterval: 0,
 	};
+
+	const LINE_CONTENTS = ["rank", "rp", "none"];
 
 	const elements = {
 		backgroundColor: U.el("backgroundColor"),
@@ -44,19 +31,13 @@
 		resetAccent: U.el("resetAccent"),
 		label: U.el("label"),
 		showIcon: U.el("showIcon"),
-		showRp: U.el("showRp"),
+		line1: U.el("line1"),
+		line2: U.el("line2"),
 		align: U.el("align"),
 		titleOffsetX: U.el("titleOffsetX"),
 		titleOffsetY: U.el("titleOffsetY"),
 		resetOffset: U.el("resetOffset"),
 		refreshInterval: U.el("refreshInterval"),
-		matchEnabled: U.el("matchEnabled"),
-		matchPlaylist: U.el("matchPlaylist"),
-		matchFields: U.el("matchFields"),
-		matchCycle: U.el("matchCycle"),
-		matchCycleSeconds: U.el("matchCycleSeconds"),
-		matchCycleSecondsField: U.el("matchCycleSecondsField"),
-		matchOptions: U.el("matchOptions"),
 		overridePlayer: U.el("overridePlayer"),
 		overrideFields: U.el("overrideFields"),
 		overridePlatform: U.el("overridePlatform"),
@@ -72,6 +53,7 @@
 		globalAccentMode: U.el("globalAccentMode"),
 		globalAccentColor: U.el("globalAccentColor"),
 		resetGlobalAccent: U.el("resetGlobalAccent"),
+		animationMode: U.el("animationMode"),
 		defaultRefresh: U.el("defaultRefresh"),
 		saveSettings: U.el("saveSettings"),
 		validate: U.el("validate"),
@@ -84,67 +66,8 @@
 	let pendingOverrideProfile = null;
 	let searchSeq = 0;
 
-	/** Checkbox list for the last-match fields. */
-	const fieldInputs = new Map();
-	const fieldWrappers = new Map();
-	function buildFieldList() {
-		elements.matchFields.replaceChildren();
-		for (const [value, label] of MATCH_FIELDS) {
-			const wrapper = document.createElement("label");
-			wrapper.className = "pi-check";
-			const input = document.createElement("input");
-			input.type = "checkbox";
-			input.value = value;
-			input.addEventListener("change", () => void persist());
-			const span = document.createElement("span");
-			span.textContent = label;
-			wrapper.append(input, span);
-			elements.matchFields.append(wrapper);
-			fieldInputs.set(value, input);
-			fieldWrappers.set(value, wrapper);
-		}
-	}
-
-	function readFields() {
-		const selected = [];
-		for (const [value, input] of fieldInputs) {
-			if (input.checked) selected.push(value);
-		}
-		return selected;
-	}
-
-	function applyFields(fields) {
-		const wanted = Array.isArray(fields) && fields.length > 0 ? fields : DEFAULTS.matchFields;
-		for (const [value, input] of fieldInputs) {
-			input.checked = wanted.includes(value);
-		}
-	}
-
 	function setOverrideVisible(visible) {
 		elements.overrideFields.hidden = !visible;
-	}
-
-	/** Last-match controls only make sense while the second field is enabled. */
-	function setMatchEnabled(enabled) {
-		elements.matchOptions.hidden = !enabled;
-		elements.matchPlaylist.disabled = !enabled;
-		elements.matchCycle.disabled = !enabled;
-		elements.matchFields.dataset.disabled = enabled ? "false" : "true";
-		for (const input of fieldInputs.values()) input.disabled = !enabled;
-		setMatchEnabledForCycle();
-	}
-
-	/** RP change only exists on ranked sessions, so it is hidden for unranked queues. */
-	function updateFieldSupport() {
-		const allowed = elements.matchPlaylist.value === "all" || elements.matchPlaylist.value === "ranked";
-		const wrapper = fieldWrappers.get("rp");
-		const input = fieldInputs.get("rp");
-		if (wrapper) wrapper.hidden = !allowed;
-		if (!allowed && input && input.checked) {
-			input.checked = false;
-			return true;
-		}
-		return false;
 	}
 
 	function applyActionSettings(settings) {
@@ -159,23 +82,19 @@
 		elements.accentColor.disabled = accentMode !== "custom";
 		elements.label.value = actionSettings.label || "";
 		elements.showIcon.checked = actionSettings.showIcon !== false;
-		elements.showRp.checked = actionSettings.showRp !== false;
+		// "match" was removed as a line option; keep the other two lines where they were.
+		const lineValue = (value, fallback) => {
+			if (value === "match") return "none";
+			return LINE_CONTENTS.includes(value) ? value : fallback;
+		};
+		elements.line1.value = lineValue(actionSettings.line1, DEFAULTS.line1);
+		elements.line2.value = lineValue(actionSettings.line2, DEFAULTS.line2);
 		elements.align.value = ["left", "center", "right"].includes(actionSettings.align)
 			? actionSettings.align
 			: DEFAULTS.align;
 		elements.titleOffsetX.value = String(Number(actionSettings.titleOffsetX) || 0);
 		elements.titleOffsetY.value = String(Number(actionSettings.titleOffsetY) || 0);
 		elements.refreshInterval.value = String(actionSettings.refreshInterval || 0);
-		elements.matchEnabled.checked = actionSettings.matchEnabled === true;
-		elements.matchPlaylist.value = ["all", "ranked", "quick-match", "unranked"].includes(actionSettings.matchPlaylist)
-			? actionSettings.matchPlaylist
-			: DEFAULTS.matchPlaylist;
-		elements.matchCycle.checked = actionSettings.matchCycle === true;
-		elements.matchCycleSeconds.value = String(Number(actionSettings.matchCycleSeconds) || DEFAULTS.matchCycleSeconds);
-		applyFields(actionSettings.matchFields);
-		setMatchEnabled(elements.matchEnabled.checked);
-		if (updateFieldSupport()) persist(true);
-
 		const override = actionSettings.overridePlayer === true;
 		elements.overridePlayer.checked = override;
 		setOverrideVisible(override);
@@ -187,12 +106,6 @@
 			: "Same player as the plugin default.";
 	}
 
-	function setMatchEnabledForCycle() {
-		const disabled = !elements.matchEnabled.checked || !elements.matchCycle.checked;
-		elements.matchCycleSeconds.disabled = disabled;
-		elements.matchCycleSecondsField.hidden = disabled;
-	}
-
 	function collectActionSettings() {
 		return Object.assign({}, actionSettings, {
 			backgroundColor: elements.backgroundColor.value,
@@ -201,16 +114,12 @@
 			accentColor: elements.accentColor.value,
 			label: elements.label.value.trim(),
 			showIcon: elements.showIcon.checked,
-			showRp: elements.showRp.checked,
+			line1: elements.line1.value,
+			line2: elements.line2.value,
 			align: elements.align.value,
 			titleOffsetX: Number.parseInt(elements.titleOffsetX.value, 10) || 0,
 			titleOffsetY: Number.parseInt(elements.titleOffsetY.value, 10) || 0,
 			refreshInterval: Number.parseInt(elements.refreshInterval.value, 10) || 0,
-			matchEnabled: elements.matchEnabled.checked,
-			matchPlaylist: elements.matchPlaylist.value,
-			matchFields: readFields(),
-			matchCycle: elements.matchCycle.checked,
-			matchCycleSeconds: Number.parseInt(elements.matchCycleSeconds.value, 10) || DEFAULTS.matchCycleSeconds,
 			overridePlayer: elements.overridePlayer.checked,
 			platform: elements.overridePlatform.value || actionSettings.platform || "",
 			profileId: actionSettings.profileId || "",
@@ -255,6 +164,7 @@
 		elements.globalAccentMode.value = accent;
 		elements.globalAccentColor.value = U.hexOr(globals.accentColor, DEFAULTS.accentColor);
 		elements.globalAccentColor.disabled = accent !== "custom";
+		elements.animationMode.value = ["subtle", "off"].includes(globals.animationMode) ? globals.animationMode : "full";
 	}
 
 	function sendToPlugin(payload) {
@@ -296,28 +206,16 @@
 		elements.accentColor,
 		elements.label,
 		elements.showIcon,
-		elements.showRp,
+		elements.line1,
+		elements.line2,
 		elements.align,
 		elements.titleOffsetX,
 		elements.titleOffsetY,
 		elements.refreshInterval,
-		elements.matchEnabled,
-		elements.matchPlaylist,
-		elements.matchCycle,
-		elements.matchCycleSeconds,
 	]) {
 		element.addEventListener("change", () => {
 			if (element === elements.accentMode) {
 				elements.accentColor.disabled = elements.accentMode.value !== "custom";
-			}
-			if (element === elements.matchEnabled) {
-				setMatchEnabled(elements.matchEnabled.checked);
-			}
-			if (element === elements.matchCycle) {
-				setMatchEnabledForCycle();
-			}
-			if (element === elements.matchPlaylist) {
-				updateFieldSupport();
 			}
 			persist(true);
 		});
@@ -419,6 +317,7 @@
 		const patch = {
 			platform: elements.platform.value || "pc",
 			refreshInterval: refresh,
+			animationMode: elements.animationMode.value,
 		};
 		if (pendingProfile) {
 			patch.profileId = pendingProfile.id;
@@ -479,7 +378,6 @@
 	});
 
 	void (async function initialise() {
-		buildFieldList();
 		try {
 			await client.getConnectionInfo();
 		} catch {

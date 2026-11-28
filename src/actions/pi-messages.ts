@@ -1,4 +1,5 @@
 import type { ValidationResult } from "../statistics/service";
+import type { AnimationMode } from "../settings/types";
 
 /**
  * Messages exchanged with the property inspector. Requests are validated before
@@ -29,6 +30,8 @@ export type PiResponse =
 			platforms: Array<{ slug: string; display: string }>;
 			/** `rank` or a hex colour; the plugin-wide accent. */
 			accentColor: string;
+			/** Motion level for the keys. */
+			animationMode: AnimationMode;
 	  }
 	| { event: "profiles"; requestId?: string; results: ProfileSearchResult[] }
 	| ({ event: "validation"; requestId?: string } & ValidationResult)

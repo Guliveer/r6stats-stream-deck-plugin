@@ -9,6 +9,8 @@ import {
 	summarizeMatch,
 } from "../src/statistics/last-match";
 import { normalizeMatchSettings } from "../src/settings/match-settings";
+import { buildKeySvg } from "../src/render/key-image";
+import { buildMatchKeyView } from "../src/render/match-view";
 
 describe("summarizeMatch", () => {
 	it("turns a match into display values", () => {
@@ -81,11 +83,62 @@ describe("matchCaption", () => {
 	});
 });
 
+describe("last-match key view", () => {
+	const summary = summarizeMatch(makeMatch({ kills: 8, deaths: 5 }), configFixture);
+
+	it("draws a ring for a numeric field with a range", () => {
+		const settings = normalizeMatchSettings({ fields: ["kd"], displayStyle: "gauge", playlist: "all" });
+		const view = buildMatchKeyView({ summary, field: "kd", settings, bounds: { min: 0.5, max: 2 } });
+		expect(view.style).toBe("gauge");
+		expect(view.gauge).toEqual({ value: 1.6, min: 0.5, max: 2 });
+		expect(buildKeySvg(view)).toContain("A 40 40 0 1 1");
+	});
+
+	it("prefers custom ends over the preset", () => {
+		const settings = normalizeMatchSettings({
+			fields: ["kills"],
+			displayStyle: "gauge",
+			gaugeRange: "manual",
+			gaugeMin: 0,
+			gaugeMax: 10,
+		});
+		const view = buildMatchKeyView({ summary, field: "kills", settings, bounds: { min: 1, max: 20 } });
+		expect(view.gauge).toEqual({ value: 8, min: 0, max: 10 });
+	});
+
+	it("keeps the label layout for fields that are not a number", () => {
+		const settings = normalizeMatchSettings({ fields: ["map"], displayStyle: "gauge" });
+		const view = buildMatchKeyView({ summary, field: "map", settings, bounds: { min: 0, max: 1 } });
+		expect(view.style).toBe("label-value");
+		expect(view.gauge).toBeUndefined();
+	});
+
+	it("keeps the ring and names the missing range", () => {
+		const settings = normalizeMatchSettings({ fields: ["deaths"], displayStyle: "gauge" });
+		const view = buildMatchKeyView({ summary, field: "deaths", settings, bounds: null });
+		expect(view.rangeMissing).toBe(true);
+		expect(view.caption).toBe("NO RANGE");
+		expect(buildKeySvg(view)).toContain(">NO RANGE<");
+	});
+});
+
 describe("match settings", () => {
 	it("normalises the field selection", () => {
 		expect(normalizeMatchFields(["kda", "nope", "kda", "rp"], ["kda"])).toEqual(["kda", "rp"]);
 		expect(normalizeMatchFields(undefined, ["score"])).toEqual(["score"]);
 		expect(normalizeMatchFields([], ["score"])).toEqual(["score"]);
+	});
+
+	it("normalises the display style and the gauge range", () => {
+		expect(
+			normalizeMatchSettings({ displayStyle: "gauge", gaugeRange: "manual", gaugeMin: "0", gaugeMax: 2 }),
+		).toMatchObject({ displayStyle: "gauge", gaugeRange: "manual", gaugeMin: 0, gaugeMax: 2 });
+		expect(normalizeMatchSettings({ displayStyle: "nope" as never, gaugeRange: "nope" as never })).toMatchObject({
+			displayStyle: "label-value",
+			gaugeRange: "week",
+			gaugeMin: null,
+			gaugeMax: null,
+		});
 	});
 
 	it("applies defaults and clamps the cycle", () => {
@@ -98,10 +151,13 @@ describe("match settings", () => {
 		expect(normalizeMatchSettings({ onPress: "tracker" }).onPress).toBe("tracker");
 		expect(normalizeMatchSettings({ onPress: "nope" as never }).onPress).toBe("refresh");
 		expect(normalizeMatchSettings({ onPress: "step" }).onPress).toBe("step");
-		expect(normalizeMatchSettings({ onPress: "auto" }).onPress).toBe("auto");
+		expect(normalizeMatchSettings({ onPress: "auto" as never }).onPress).toBe("step");
+		expect(normalizeMatchSettings({ onPress: "auto" as never }).autoCycle).toBe(true);
 		expect(normalizeMatchSettings({ onPress: "refresh" }).onPress).toBe("refresh");
-		// Older auto-cycle settings are migrated into the single On click choice.
-		expect(normalizeMatchSettings({ cycle: true } as never).onPress).toBe("auto");
+		// Older auto-cycle settings are migrated into the separate checkbox.
+		expect(normalizeMatchSettings({ cycle: true } as never).autoCycle).toBe(true);
+		expect(normalizeMatchSettings({}).autoCycle).toBe(false);
+		expect(normalizeMatchSettings({ autoCycle: true }).onPress).toBe("refresh");
 		expect(normalizeMatchSettings({ cycleSeconds: 1 }).cycleSeconds).toBe(3);
 		expect(normalizeMatchSettings({ playlist: "quick-match" }).playlist).toBe("quick-match");
 		expect(normalizeMatchSettings({ playlist: "casual" as never }).playlist).toBe("all");

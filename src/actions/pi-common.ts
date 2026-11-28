@@ -79,6 +79,7 @@ export async function handleCommonPiRequest(request: PiRequest, deps: PiCommonDe
 				refreshInterval: globals.refreshInterval,
 				platforms: await loadPlatformOptions(deps.service),
 				accentColor: globals.accentColor,
+				animationMode: globals.animationMode,
 			});
 			return true;
 		}

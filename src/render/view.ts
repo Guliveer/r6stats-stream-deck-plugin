@@ -14,6 +14,16 @@ import { formatMetricValue } from "./format";
 /** Visual emphasis for the key's accent indicator. */
 export type KeyTone = "default" | "positive" | "negative" | "muted" | "warning" | "error";
 
+/** A value the key can interpolate between refreshes, with its formatter family. */
+export type KeyNumberKind = "ratio" | "percent" | "delta" | "count";
+
+export interface KeyNumber {
+	value: number;
+	kind: KeyNumberKind;
+	/** K/D only: the no-deaths formatting rule needs the death count. */
+	deaths?: number;
+}
+
 export interface KeyGauge {
 	value: number;
 	min: number;
@@ -31,6 +41,15 @@ export interface KeyView {
 	backgroundColor?: string;
 	/** Present when the view is a gauge ring with a usable range. */
 	gauge?: KeyGauge;
+	/**
+	 * Gauge style without a usable range: the ring is drawn empty and the caption
+	 * says so, instead of silently looking like the label layout.
+	 */
+	rangeMissing?: boolean;
+	/** Numeric value behind `value`, used by the motion system. */
+	numeric?: KeyNumber;
+	/** One frame of post-change feedback: the value is tinted briefly. */
+	direction?: "up" | "down";
 }
 
 export interface KeyBounds {
@@ -55,24 +74,50 @@ export interface KeyViewInput {
 
 const METRIC_TONES: Partial<Record<MetricId, KeyTone>> = { "rp-change": "default" };
 
+/** Where a ring's ends may come from: custom ends win over the computed ones. */
+export interface GaugeRangeInput {
+	manual: KeyBounds | null;
+	bounds: KeyBounds | null | undefined;
+}
+
+export interface GaugeOutcome {
+	gauge?: KeyGauge;
+	/** The ring can be drawn, but no range could be resolved for it. */
+	rangeMissing: boolean;
+}
+
+/**
+ * Places one number on a ring. `undefined` means "not a gauge" (nothing to
+ * place); a missing range keeps the ring visible so the style is still obvious.
+ */
+export function resolveGauge(value: number | null, range: GaugeRangeInput): GaugeOutcome | undefined {
+	if (value === null || !Number.isFinite(value)) return undefined;
+	const ends = range.manual ?? range.bounds ?? null;
+	// Equal ends are allowed (e.g. a single day of data): the ring centres itself.
+	if (!ends || !Number.isFinite(ends.min) || !Number.isFinite(ends.max) || ends.max < ends.min) {
+		return { rangeMissing: true };
+	}
+	return { gauge: { value, min: ends.min, max: ends.max }, rangeMissing: false };
+}
+
+/** Custom ends only when both were entered; a half-filled range is ignored. */
+export function manualGaugeBounds(settings: {
+	gaugeRange: string;
+	gaugeMin: number | null;
+	gaugeMax: number | null;
+}): KeyBounds | null {
+	if (settings.gaugeRange !== "manual") return null;
+	if (settings.gaugeMin === null || settings.gaugeMax === null) return null;
+	return { min: settings.gaugeMin, max: settings.gaugeMax };
+}
+
 function gaugeFor(
 	settings: NormalizedKeySettings,
 	value: MetricValue,
 	bounds: KeyBounds | null | undefined,
-): KeyGauge | undefined {
+): GaugeOutcome | undefined {
 	if (settings.displayStyle !== "gauge" || !isGaugeMetric(settings.metric)) return undefined;
-	const numeric = numericMetricValue(value);
-	if (numeric === null) return undefined;
-	const manual =
-		settings.gaugeRange === "manual" && settings.gaugeMin !== null && settings.gaugeMax !== null
-			? { min: settings.gaugeMin, max: settings.gaugeMax }
-			: null;
-	const range = manual ?? bounds ?? null;
-	// Equal ends are allowed (e.g. a single day of data): the ring centres itself.
-	if (!range || !Number.isFinite(range.min) || !Number.isFinite(range.max) || range.max < range.min) {
-		return undefined;
-	}
-	return { value: numeric, min: range.min, max: range.max };
+	return resolveGauge(numericMetricValue(value), { manual: manualGaugeBounds(settings), bounds });
 }
 
 function captionFor(settings: NormalizedKeySettings): string {
@@ -120,7 +165,7 @@ function errorView(settings: NormalizedKeySettings, error: KeyErrorInfo): KeyVie
 		case "not_found":
 			return stateView(settings, "PROFILE", "NOT FOUND", "Check the player", "error");
 		case "network":
-			return stateView(settings, "OFFLINE", "NO CONNECTION", "Press to retry", "error");
+			return stateView(settings, "NETWORK", "OFFLINE", "Press to retry", "error");
 		case "timeout":
 			return stateView(settings, "TIMEOUT", "STATS.CC", "Press to retry", "error");
 		case "server":
@@ -173,7 +218,19 @@ export function buildKeyView(input: KeyViewInput): KeyView {
 	}
 
 	const view = stateView(settings, label, formatMetricValue(result.value), caption, tone);
+	if (result.value.kind !== "record") {
+		const numeric = result.value;
+		view.numeric =
+			numeric.kind === "ratio"
+				? { value: numeric.value, kind: "ratio", deaths: numeric.deaths }
+				: { value: numeric.value, kind: numeric.kind };
+	}
 	const gauge = gaugeFor(settings, result.value, input.bounds);
-	if (gauge) view.gauge = gauge;
+	if (gauge?.gauge) {
+		view.gauge = gauge.gauge;
+	} else if (gauge?.rangeMissing) {
+		view.rangeMissing = true;
+		view.caption = "NO RANGE";
+	}
 	return view;
 }

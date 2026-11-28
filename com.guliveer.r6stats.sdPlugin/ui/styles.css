@@ -151,6 +151,11 @@ body {
 	cursor: default;
 }
 
+.pi-button:active:not(:disabled) {
+	transform: translateY(1px);
+	transition-duration: 60ms;
+}
+
 .pi-button--secondary {
 	background: transparent;
 	border-color: #4a4a4a;
@@ -259,6 +264,31 @@ body {
 	line-height: 1.5;
 	color: var(--pi-muted);
 	overflow-wrap: anywhere;
+	transition: color 160ms ease;
+}
+
+/* A small tone dot makes success and failure readable at a glance, not by colour alone. */
+.pi-status:not(:empty)::before {
+	content: "";
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	margin-right: 6px;
+	border-radius: 50%;
+	background: currentColor;
+	vertical-align: 1px;
+	animation: pi-dot 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pi-dot {
+	from {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
 }
 
 .pi-status[data-tone="ok"] {
@@ -296,12 +326,79 @@ body {
 	cursor: default;
 }
 
+/* Reorderable lists (statistic order, last-match field order). */
+.pi-order-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 6px;
+}
+
+.pi-order-item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.pi-order-item > .pi-check {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin-top: 0;
+}
+
+.pi-order-item > span {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11.5px;
+}
+
+.pi-button--tiny {
+	flex: 0 0 auto;
+	width: 26px;
+	min-height: 24px;
+	padding: 0;
+	font-size: 12px;
+	line-height: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.pi-input,
 	.pi-button,
 	.pi-color {
 		transition: none;
 	}
+	.pi-button:active:not(:disabled) {
+		transform: none;
+	}
+	#overrideFields:not([hidden]),
+	#gaugeSection:not([hidden]),
+	#metricOrderSection:not([hidden]) {
+		animation: none;
+	}
+	.pi-status:not(:empty)::before {
+		animation: none;
+	}
+}
+
+/* Sections revealed by a setting open with a short, quiet slide instead of a pop. */
+@keyframes pi-reveal {
+	from {
+		opacity: 0;
+		transform: translateY(-3px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+#overrideFields:not([hidden]),
+#gaugeSection:not([hidden]),
+#metricOrderSection:not([hidden]) {
+	animation: pi-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pi-override[hidden] {
@@ -321,4 +418,14 @@ sdpi-item:first-of-type {
 sdpi-select,
 sdpi-item select {
 	width: 100%;
+}
+
+/* The reveal rules sit below the first reduced-motion block, so repeat the
+   opt-out here where it wins the cascade. */
+@media (prefers-reduced-motion: reduce) {
+	#overrideFields:not([hidden]),
+	#gaugeSection:not([hidden]),
+	#metricOrderSection:not([hidden]) {
+		animation: none;
+	}
 }

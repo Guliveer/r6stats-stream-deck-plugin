@@ -3,6 +3,8 @@ import {
 	METRIC_IDS,
 	PERIOD_IDS,
 	PLAYLIST_FILTERS,
+	displayStylesForMetric,
+	isGaugeMetric,
 	type DisplayStyle,
 	type MetricId,
 	type NormalizedKeySettings,
@@ -43,9 +45,15 @@ export function normalizeCycleFields(value: unknown): CycleField[] {
 	return [...seen];
 }
 
-/** Next value of one setting, wrapping around the documented order. */
-export function nextCycleValue(field: CycleField, current: string): string {
-	const values = CYCLE_FIELD_VALUES[field];
+/**
+ * Next value of one setting, wrapping around the documented order. `values`
+ * narrows the order for steps that depend on the current statistic.
+ */
+export function nextCycleValue(
+	field: CycleField,
+	current: string,
+	values: readonly string[] = CYCLE_FIELD_VALUES[field],
+): string {
 	const index = values.indexOf(current);
 	return values[(index + 1) % values.length] ?? values[0] ?? current;
 }
@@ -65,27 +73,43 @@ export function cycledSettings(settings: NormalizedKeySettings, fields: readonly
 	const patch: CycledKeySettings = {};
 	for (const field of fields) {
 		switch (field) {
-			case "metric":
-				patch.metric = nextCycleValue("metric", settings.metric) as MetricId;
+			case "metric": {
+				const metric = nextCycleValue("metric", settings.metric, settings.metricOrder) as MetricId;
+				patch.metric = metric;
+				// The style follows the statistic: a gauge that the new statistic cannot
+				// draw would silently paint the label layout on the next press.
+				if (settings.displayStyle === "gauge" && !isGaugeMetric(metric)) patch.displayStyle = "label-value";
 				break;
+			}
 			case "period":
 				patch.period = nextCycleValue("period", settings.period) as PeriodId;
 				break;
 			case "playlist":
 				patch.playlist = nextCycleValue("playlist", settings.playlist) as PlaylistFilter;
 				break;
-			case "displayStyle":
-				patch.displayStyle = nextCycleValue("displayStyle", settings.displayStyle) as DisplayStyle;
+			case "displayStyle": {
+				const metric = patch.metric ?? settings.metric;
+				const styles = displayStylesForMetric(metric);
+				patch.displayStyle = nextCycleValue("displayStyle", settings.displayStyle, styles) as DisplayStyle;
 				break;
+			}
 		}
 	}
 	return patch;
 }
 
-/** Human-readable current position, used by the inspector preview. */
+/** Human-readable current position, used by the property inspector preview. */
 export function cycleSummary(settings: NormalizedKeySettings, fields: readonly CycleField[]): string {
 	if (fields.length === 0) return "Nothing selected: the key only refreshes.";
 	return fields
-		.map((field) => `${CYCLE_FIELD_NAMES[field]}: ${nextCycleValue(field, String(settings[field]))}`)
+		.map((field) => {
+			const values =
+				field === "metric"
+					? settings.metricOrder
+					: field === "displayStyle"
+						? displayStylesForMetric(settings.metric)
+						: CYCLE_FIELD_VALUES[field];
+			return `${CYCLE_FIELD_NAMES[field]}: ${nextCycleValue(field, String(settings[field]), values)}`;
+		})
 		.join(" · ");
 }

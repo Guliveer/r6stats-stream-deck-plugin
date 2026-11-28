@@ -22,15 +22,11 @@ describe("normalizeRankSettings", () => {
 				accentColor: "#00ff00",
 				label: "  RANK  ",
 				showIcon: false,
-				showRp: false,
+				line1: "rp",
+				line2: "rank",
 				align: "right",
 				titleOffsetX: 12,
 				titleOffsetY: -3,
-				matchEnabled: true,
-				matchFields: ["kda", "rp", "score"],
-				matchCycle: true,
-				matchCycleSeconds: 10,
-				matchPlaylist: "quick-match",
 				refreshInterval: 300,
 			}),
 		).toEqual({
@@ -40,15 +36,11 @@ describe("normalizeRankSettings", () => {
 			accentColor: "#00ff00",
 			label: "RANK",
 			showIcon: false,
-			showRp: false,
+			line1: "rp",
+			line2: "rank",
 			align: "right",
 			titleOffsetX: 12,
 			titleOffsetY: -3,
-			matchEnabled: true,
-			matchFields: ["kda", "rp", "score"],
-			matchCycle: true,
-			matchCycleSeconds: 10,
-			matchPlaylist: "quick-match",
 			refreshInterval: 300,
 			overridePlayer: false,
 			platform: "",
@@ -62,14 +54,10 @@ describe("normalizeRankSettings", () => {
 			titleOffsetX: "20" as never,
 			refreshInterval: "600" as never,
 			showIcon: "false" as never,
-			showRp: "true" as never,
-			matchEnabled: "true" as never,
 		});
 		expect(settings.titleOffsetX).toBe(20);
 		expect(settings.refreshInterval).toBe(600);
 		expect(settings.showIcon).toBe(false);
-		expect(settings.showRp).toBe(true);
-		expect(settings.matchEnabled).toBe(true);
 	});
 
 	it("replaces invalid colours and ignores scripts", () => {
@@ -83,18 +71,31 @@ describe("normalizeRankSettings", () => {
 		expect(settings.accentColor).toBe("chartreuse");
 	});
 
-	it("clamps the text offsets and the cycle interval", () => {
+	it("clamps the text offsets", () => {
 		expect(normalizeRankSettings({ titleOffsetX: 400 }).titleOffsetX).toBe(40);
 		expect(normalizeRankSettings({ titleOffsetX: -400 }).titleOffsetX).toBe(-40);
 		expect(normalizeRankSettings({ titleOffsetY: 400 }).titleOffsetY).toBe(10);
-		expect(normalizeRankSettings({ matchCycleSeconds: 1 }).matchCycleSeconds).toBe(3);
-		expect(normalizeRankSettings({ matchCycleSeconds: 600 }).matchCycleSeconds).toBe(60);
 	});
 
 	it("keeps known accent modes and falls back on unknown ones", () => {
 		expect(normalizeRankSettings({ accentMode: "plugin" }).accentMode).toBe("plugin");
 		expect(normalizeRankSettings({ accentMode: "tier" }).accentMode).toBe("tier");
 		expect(normalizeRankSettings({ accentMode: "rainbow" as never }).accentMode).toBe("plugin");
+	});
+
+	it("keeps known line contents and falls back on unknown ones per line", () => {
+		expect(normalizeRankSettings({ line1: "rp", line2: "rank" })).toMatchObject({
+			line1: "rp",
+			line2: "rank",
+		});
+		expect(normalizeRankSettings({ line2: "bogus" as never })).toMatchObject({
+			line1: "rank",
+			line2: "rp",
+		});
+	});
+
+	it("drops the removed third line", () => {
+		expect(normalizeRankSettings({ line3: "rp" } as never)).toEqual(DEFAULT_RANK_SETTINGS);
 	});
 
 	it("validates colours", () => {

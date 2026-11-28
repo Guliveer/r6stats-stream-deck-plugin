@@ -13,7 +13,7 @@ import type { StatsApiClient } from "../api/client";
 import { describeApiError, isStatsApiError } from "../api/errors";
 import { buildRankPresentation, type RankPresentation } from "../render/rank-feedback";
 import { ensureInfobarLayout } from "../render/infobar-layout";
-import { cycleSeconds, DEFAULT_RANK_SETTINGS, normalizeRankSettings } from "../settings/rank-settings";
+import { DEFAULT_RANK_SETTINGS, normalizeRankSettings } from "../settings/rank-settings";
 import type { NormalizedRankSettings, RankInfobarSettings } from "../settings/rank-settings";
 import { effectiveRefreshSeconds, effectiveTarget, normalizeGlobalSettings } from "../settings/normalize";
 import {
@@ -22,7 +22,6 @@ import {
 	type GlobalSettings,
 	type NormalizedGlobalSettings,
 } from "../settings/types";
-import { MATCH_FIELD_LABELS, matchLine, summarizeMatch, type MatchSummary } from "../statistics/last-match";
 import type { StatisticsService } from "../statistics/service";
 import type { CurrentRank } from "../statistics/ranks";
 import { createSharedService, sharedClient } from "../shared";
@@ -34,16 +33,11 @@ interface RankRuntime {
 	action: NeoInfobarAction<RankInfobarSettings>;
 	settings: NormalizedRankSettings;
 	timer: ReturnType<typeof setTimeout> | undefined;
-	cycleTimer: ReturnType<typeof setTimeout> | undefined;
 	layout: string | undefined;
 	lastFeedback: string | undefined;
 	busy: boolean;
 	pending: boolean;
 	generation: number;
-	/** Index of the field currently rotated into the match line. */
-	matchIndex: number;
-	/** Latest data, so rotation repaints without another request. */
-	summary?: MatchSummary;
 	rank?: CurrentRank;
 	/** Set when the info bar disappeared; late async results must not paint. */
 	disposed?: boolean;
@@ -61,8 +55,8 @@ export interface R6RankInfobarActionOptions {
 
 /**
  * Display-only action for the Stream Deck Neo info bar: renders the current-season
- * rank, its artwork and rank points, plus an optional last-match line, with the
- * user's colours, toggles and text position.
+ * rank, its artwork and rank points, with the user's colours, toggles and text
+ * position.
  */
 @action({ UUID: RANK_INFOBAR_UUID })
 export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
@@ -85,13 +79,11 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 			action: ev.action,
 			settings: normalizeRankSettings(ev.payload.settings),
 			timer: undefined,
-			cycleTimer: undefined,
 			layout: undefined,
 			lastFeedback: undefined,
 			busy: false,
 			pending: false,
 			generation: 0,
-			matchIndex: 0,
 		});
 
 		try {
@@ -115,7 +107,6 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 		const runtime = this.runtimes.get(id);
 		if (!runtime) return;
 		runtime.settings = normalizeRankSettings(ev.payload.settings);
-		runtime.matchIndex = 0;
 		runtime.generation += 1;
 		this.syncCacheTtl();
 		await this.runAndSchedule(id, false);
@@ -187,10 +178,6 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 			clearTimeout(runtime.timer);
 			runtime.timer = undefined;
 		}
-		if (runtime?.cycleTimer) {
-			clearTimeout(runtime.cycleTimer);
-			runtime.cycleTimer = undefined;
-		}
 	}
 
 	private schedule(id: string, retryAfterSeconds?: number): void {
@@ -217,61 +204,9 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 		runtime.timer.unref?.();
 	}
 
-	/** Rotates the last-match field without refetching anything. */
-	private scheduleCycle(id: string): void {
-		const runtime = this.runtimes.get(id);
-		if (!runtime) return;
-		if (runtime.cycleTimer) {
-			clearTimeout(runtime.cycleTimer);
-			runtime.cycleTimer = undefined;
-		}
-		const { settings } = runtime;
-		if (!settings.matchEnabled || !settings.matchCycle || settings.matchFields.length < 2) return;
-
-		runtime.cycleTimer = setTimeout(
-			() => {
-				runtime.cycleTimer = undefined;
-				void this.rotateMatch(id);
-			},
-			cycleSeconds(settings) * 1000,
-		);
-		runtime.cycleTimer.unref?.();
-	}
-
-	private async rotateMatch(id: string): Promise<void> {
-		const runtime = this.runtimes.get(id);
-		if (!runtime || !runtime.summary || !runtime.rank) {
-			this.scheduleCycle(id);
-			return;
-		}
-		runtime.matchIndex += 1;
-		const presentation = buildRankPresentation({
-			settings: runtime.settings,
-			state: "ready",
-			rank: runtime.rank,
-			matchText: this.matchTextFor(runtime),
-			pluginAccent: this.globals.accentColor,
-		});
-		await this.paint(runtime, presentation);
-		this.scheduleCycle(id);
-	}
-
-	private matchTextFor(runtime: RankRuntime): string {
-		const { settings } = runtime;
-		if (!runtime.summary) return "No match data";
-		const fields = settings.matchFields;
-		if (settings.matchCycle && fields.length > 1) {
-			const field = fields[runtime.matchIndex % fields.length] ?? fields[0];
-			if (!field) return "No match data";
-			return `${MATCH_FIELD_LABELS[field]} ${runtime.summary.values[field]}`;
-		}
-		return matchLine(runtime.summary, fields);
-	}
-
 	private async runAndSchedule(id: string, showLoading: boolean): Promise<void> {
 		const outcome = await this.renderInfobar(id, showLoading);
 		this.schedule(id, outcome.retryAfterSeconds);
-		this.scheduleCycle(id);
 	}
 
 	private async renderInfobar(id: string, showLoading: boolean): Promise<RenderOutcome> {
@@ -311,21 +246,6 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 			const rank = await this.service.getCurrentRank(target.profileId);
 			if (generation !== runtime.generation) return { ok: false };
 
-			let summary: MatchSummary | undefined;
-			if (settings.matchEnabled) {
-				try {
-					const [match, config] = await Promise.all([
-						this.service.getLastMatch(target.profileId, settings.matchPlaylist),
-						this.service.getConfig(),
-					]);
-					if (match) summary = summarizeMatch(match, config);
-				} catch {
-					// A missing match only costs the second line.
-				}
-			}
-			if (generation !== runtime.generation) return { ok: false };
-
-			runtime.summary = summary;
 			runtime.rank = rank;
 			await this.paint(
 				runtime,
@@ -333,7 +253,6 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 					settings,
 					state: "ready",
 					rank,
-					matchText: settings.matchEnabled ? this.matchTextFor(runtime) : undefined,
 					pluginAccent: globals.accentColor,
 				}),
 			);

@@ -4,10 +4,24 @@
 
 	const client = SDPIComponents.streamDeckClient;
 
-	/** Statistics the gauge ring can draw. */
-	const GAUGE_METRICS = ["kd", "headshot-percentage", "win-rate"];
+	/** Statistics the gauge ring can draw: every statistic that is a single number. */
+	const GAUGE_METRICS = ["kd", "rp-change", "win-rate", "kills", "deaths", "matches", "headshot-percentage"];
 	/** Statistics painted from the season record: no period, playlist or display style. */
 	const RANK_METRICS = ["rank", "peak-rank"];
+	/** Labels and documented order of the statistics the "next statistic" step walks. */
+	const METRIC_NAMES = {
+		kd: "K/D ratio",
+		"rp-change": "RP change",
+		wl: "Wins / losses",
+		"win-rate": "Win rate",
+		kills: "Kills",
+		deaths: "Deaths",
+		matches: "Matches played",
+		"headshot-percentage": "Headshot %",
+		rank: "Current rank",
+		"peak-rank": "Peak rank",
+	};
+	const METRIC_IDS = Object.keys(METRIC_NAMES);
 
 	const elements = {
 		backgroundColor: document.getElementById("backgroundColor"),
@@ -19,6 +33,7 @@
 		profiles: document.getElementById("profiles"),
 		profileState: document.getElementById("profileState"),
 		refreshInterval: document.getElementById("refreshInterval"),
+		animationMode: document.getElementById("animationMode"),
 		saveSettings: document.getElementById("saveSettings"),
 		validate: document.getElementById("validate"),
 		status: document.getElementById("status"),
@@ -32,6 +47,8 @@
 		pressPeriodOption: document.getElementById("pressPeriodOption"),
 		pressPlaylistOption: document.getElementById("pressPlaylistOption"),
 		pressDisplayOption: document.getElementById("pressDisplayOption"),
+		metricOrderSection: document.getElementById("metricOrderSection"),
+		metricOrderList: document.getElementById("metricOrderList"),
 		gaugeSection: document.getElementById("gaugeSection"),
 		gaugeBounds: document.getElementById("gaugeBounds"),
 		gaugeMin: document.getElementById("gaugeMin"),
@@ -43,6 +60,60 @@
 	let searchRequestId = 0;
 	/** Last settings read from Stream Deck, used when writing the background colour. */
 	let currentSettings = {};
+	/** Statistic order currently painted in the inspector. */
+	let metricOrder = [...METRIC_IDS];
+
+	function normalizeMetricOrder(value) {
+		const selected = Array.isArray(value) ? value.filter((entry) => METRIC_IDS.includes(entry)) : [];
+		return [...new Set([...selected, ...METRIC_IDS])];
+	}
+
+	function orderButton(label, title, disabled, onClick) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "pi-button pi-button--tiny";
+		button.textContent = label;
+		button.title = title;
+		button.setAttribute("aria-label", title);
+		button.disabled = disabled;
+		button.addEventListener("click", onClick);
+		return button;
+	}
+
+	/** The list follows the saved order; arrows rewrite it immediately. */
+	function renderMetricOrder() {
+		elements.metricOrderList.replaceChildren();
+		metricOrder.forEach((metric, index) => {
+			const row = document.createElement("div");
+			row.className = "pi-order-item";
+			const name = document.createElement("span");
+			name.textContent = METRIC_NAMES[metric] || metric;
+			row.append(
+				name,
+				orderButton("↑", "Move up", index === 0, () => moveMetric(index, -1)),
+				orderButton("↓", "Move down", index === metricOrder.length - 1, () => moveMetric(index, 1)),
+			);
+			elements.metricOrderList.append(row);
+		});
+	}
+
+	function moveMetric(index, delta) {
+		const target = index + delta;
+		if (target < 0 || target >= metricOrder.length) return;
+		const next = [...metricOrder];
+		[next[index], next[target]] = [next[target], next[index]];
+		metricOrder = next;
+		currentSettings = Object.assign({}, currentSettings, { metricOrder: next });
+		renderMetricOrder();
+		void client.setSettings(currentSettings).catch(() => setStatus("Could not save the statistic order.", "error"));
+	}
+
+	function applyMetricOrder(settings) {
+		metricOrder = normalizeMetricOrder(settings.metricOrder);
+		renderMetricOrder();
+		const fields = Array.isArray(settings.cycleFields) ? settings.cycleFields : [];
+		elements.metricOrderSection.hidden = !(settings.pressCycle === true && fields[0] === "metric");
+	}
 
 	function setStatus(message, tone) {
 		elements.status.textContent = message || "";
@@ -94,6 +165,7 @@
 	async function applyContext(context) {
 		renderPlatforms(context.platforms || [], context.platform || "pc");
 		elements.refreshInterval.value = String(context.refreshInterval || 300);
+		elements.animationMode.value = ["subtle", "off"].includes(context.animationMode) ? context.animationMode : "full";
 		pendingProfile = context.profileId
 			? { id: context.profileId, username: context.profileName || context.profileId }
 			: null;
@@ -135,6 +207,7 @@
 			return;
 		}
 		applyPressAction();
+		applyMetricOrder(currentSettings);
 	}
 
 	/**
@@ -189,6 +262,7 @@
 			settings.gaugeMin === null || settings.gaugeMin === undefined || !Number.isFinite(min) ? "" : String(min);
 		elements.gaugeMax.value =
 			settings.gaugeMax === null || settings.gaugeMax === undefined || !Number.isFinite(max) ? "" : String(max);
+		applyMetricOrder(settings);
 	}
 
 	/** Writes one gauge bound, re-reading settings so other controls are not reverted. */
@@ -346,6 +420,7 @@
 		const patch = {
 			platform: elements.platform.value || "pc",
 			refreshInterval: refresh,
+			animationMode: elements.animationMode.value,
 		};
 		if (pendingProfile) {
 			patch.profileId = pendingProfile.id;

@@ -12,7 +12,6 @@ const BASE: InfobarLayoutOptions = {
 	align: "left",
 	showIcon: true,
 	hasSubtitle: true,
-	hasMatch: false,
 	titleOffsetX: 0,
 	titleOffsetY: 0,
 };
@@ -43,15 +42,6 @@ describe("infobarGeometry", () => {
 		expect(bare.title.height).toBeGreaterThan(plain.title.height);
 	});
 
-	it("stacks three lines for rank, RP and the last match", () => {
-		const geometry = infobarGeometry({ ...BASE, hasMatch: true });
-		expect(geometry.subtitle).toBeDefined();
-		expect(geometry.match).toBeDefined();
-		expect(geometry.title.y + geometry.title.height).toBeLessThanOrEqual(geometry.subtitle!.y);
-		expect(geometry.subtitle!.y + geometry.subtitle!.height).toBeLessThanOrEqual(geometry.match!.y);
-		expect(geometry.match!.y + geometry.match!.height).toBeLessThanOrEqual(50);
-	});
-
 	it("clamps the vertical offset into the bar", () => {
 		const geometry = infobarGeometry({ ...BASE, titleOffsetY: 40 });
 		expect(geometry.title.y).toBeGreaterThanOrEqual(0);
@@ -69,13 +59,13 @@ describe("buildInfobarLayout", () => {
 	});
 
 	it("omits the items that are turned off", () => {
-		const layout = buildInfobarLayout({ ...BASE, showIcon: false, hasSubtitle: false, hasMatch: true });
+		const layout = buildInfobarLayout({ ...BASE, showIcon: false, hasSubtitle: false });
 		const keys = (layout.items as unknown as LayoutItem[]).map((item) => item.key);
-		expect(keys).toEqual(["bg", "accent", "title", "match"]);
+		expect(keys).toEqual(["bg", "accent", "title"]);
 	});
 
 	it("keeps the text items from overlapping", () => {
-		const layout = buildInfobarLayout({ ...BASE, hasMatch: true });
+		const layout = buildInfobarLayout(BASE);
 		const items = layout.items as unknown as LayoutItem[];
 		const rects = items.filter((item) => item.key !== "bg" && item.key !== "accent");
 		for (let first = 0; first < rects.length; first += 1) {
@@ -89,11 +79,9 @@ describe("buildInfobarLayout", () => {
 	});
 
 	it("writes the alignment into every text item", () => {
-		const layout = buildInfobarLayout({ ...BASE, align: "center", hasMatch: true });
-		const texts = (layout.items as unknown as LayoutItem[]).filter((item) =>
-			["title", "subtitle", "match"].includes(item.key),
-		);
-		expect(texts).toHaveLength(3);
+		const layout = buildInfobarLayout({ ...BASE, align: "center" });
+		const texts = (layout.items as unknown as LayoutItem[]).filter((item) => ["title", "subtitle"].includes(item.key));
+		expect(texts).toHaveLength(2);
 		for (const item of texts) expect(item.alignment).toBe("center");
 		expect(infobarLayoutId({ ...BASE, align: "center" })).not.toBe(infobarLayoutId(BASE));
 	});

@@ -1,5 +1,5 @@
 {
-	"id": "infobar-1nw73ar",
+	"id": "infobar-1ha8fll",
 	"controller": "Neo",
 	"items": [
 		{
@@ -51,17 +51,36 @@
 			"key": "title",
 			"type": "text",
 			"rect": [
-				52,
-				3,
-				172,
-				42
+				54,
+				1,
+				170,
+				26
 			],
 			"zOrder": 1,
 			"alignment": "left",
 			"color": "#F5F7FA",
 			"font": {
-				"size": 30,
+				"size": 21,
 				"weight": 700
+			},
+			"text-overflow": "ellipsis",
+			"value": ""
+		},
+		{
+			"key": "subtitle",
+			"type": "text",
+			"rect": [
+				54,
+				27,
+				170,
+				18
+			],
+			"zOrder": 1,
+			"alignment": "left",
+			"color": "#F5F7FA",
+			"font": {
+				"size": 15,
+				"weight": 500
 			},
 			"text-overflow": "ellipsis",
 			"value": ""

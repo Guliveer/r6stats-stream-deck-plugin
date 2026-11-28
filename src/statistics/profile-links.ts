@@ -31,7 +31,7 @@ export function trackerPlatform(platform: string | undefined): "ubi" | "psn" | "
 
 /** Where a last-match key opens the match it shows; `off` leaves the press alone. */
 export type MatchLinkTarget = "off" | LinkTarget;
-export type LastMatchOnPress = "refresh" | "step" | "auto" | MatchLinkTarget;
+export type LastMatchOnPress = "refresh" | "step" | MatchLinkTarget;
 
 export const MATCH_LINK_TARGETS: readonly MatchLinkTarget[] = ["off", ...LINK_TARGETS];
 
@@ -51,7 +51,7 @@ export const MATCH_LINK_NAMES: Record<MatchLinkTarget, string> = {
 export function buildMatchUrl(target: LastMatchOnPress, matchId: string | undefined): string | null {
 	const id = matchId?.trim();
 	if (!id) return null;
-	if (target === "refresh" || target === "step" || target === "auto") return null;
+	if (target === "refresh" || target === "step") return null;
 	if (target === "off" || target === "statscc" || target === "tracker") {
 		return target === "statscc"
 			? `https://stats.cc/siege/matches/${encodeURIComponent(id)}`

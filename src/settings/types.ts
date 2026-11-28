@@ -117,11 +117,45 @@ export const GAUGE_RANGE_NAMES: Record<GaugeRange, string> = {
 	manual: "Custom minimum / maximum",
 };
 
-/** Statistics a gauge can show; a W/L record and rank badges are not one number. */
-export const GAUGE_METRICS = ["kd", "headshot-percentage", "win-rate"] as const;
+/**
+ * Statistics a gauge can show: any statistic that resolves to a single number.
+ * A W/L record and the rank badges are not one number, so they stay out.
+ */
+export const GAUGE_METRICS = [
+	"kd",
+	"rp-change",
+	"win-rate",
+	"kills",
+	"deaths",
+	"matches",
+	"headshot-percentage",
+] as const;
 
 export function isGaugeMetric(metric: MetricId): boolean {
 	return (GAUGE_METRICS as readonly string[]).includes(metric);
+}
+
+/**
+ * Every style a statistic can actually be painted in, in cycle order. Without a
+ * numeric value the gauge would degrade to the label layout, which makes the
+ * style cycle look like it skipped a step, so it is left out instead.
+ */
+export function displayStylesForMetric(metric: MetricId): readonly DisplayStyle[] {
+	return isGaugeMetric(metric) ? DISPLAY_STYLES : DISPLAY_STYLES.filter((style) => style !== "gauge");
+}
+
+/**
+ * Range preset whose ends a gauge key should request. Custom ends need no
+ * history; a half-filled custom range falls back to the week preset so the ring
+ * still gets ends.
+ */
+export function gaugePresetFor(settings: {
+	gaugeRange: GaugeRange;
+	gaugeMin: number | null;
+	gaugeMax: number | null;
+}): GaugePreset | undefined {
+	if (settings.gaugeRange !== "manual") return settings.gaugeRange;
+	return settings.gaugeMin !== null && settings.gaugeMax !== null ? undefined : "week";
 }
 
 /** Settings stored per statistic key. */
@@ -137,6 +171,8 @@ export type KeySettings = {
 	/** Pressing the key advances the selected settings instead of only refreshing. */
 	pressCycle?: boolean;
 	cycleFields?: string[];
+	/** Order the key steps through when the statistic cycles; missing ones follow. */
+	metricOrder?: MetricId[];
 	/** Range preset for the gauge ring's ends, or custom values. */
 	gaugeRange?: GaugeRange;
 	/** Custom gauge bounds, used when `gaugeRange` is `manual`; strings come from the inspector. */
@@ -179,7 +215,20 @@ export type GlobalSettings = {
 	refreshInterval?: number;
 	/** Default accent: `rank` follows the rank tier colour, anything else is a hex colour. */
 	accentColor?: string;
+	/** Motion on the keys: full, subtle, or none. */
+	animationMode?: AnimationMode;
 };
+
+/** Motion levels the keys actually implement; never required to read a value. */
+export const ANIMATION_MODES = ["full", "subtle", "off"] as const;
+
+export type AnimationMode = (typeof ANIMATION_MODES)[number];
+
+export const DEFAULT_ANIMATION_MODE: AnimationMode = "full";
+
+export function isAnimationMode(value: unknown): value is AnimationMode {
+	return typeof value === "string" && (ANIMATION_MODES as readonly string[]).includes(value);
+}
 
 export interface NormalizedKeySettings extends PlayerOverride {
 	metric: MetricId;
@@ -192,6 +241,8 @@ export interface NormalizedKeySettings extends PlayerOverride {
 	pressCycle: boolean;
 	/** Which settings advance on press; empty means "refresh only". */
 	cycleFields: ("metric" | "period" | "playlist" | "displayStyle")[];
+	/** Full, ordered list of statistics the "next statistic" step walks through. */
+	metricOrder: MetricId[];
 	gaugeRange: GaugeRange;
 	/** `null` means "not set": the gauge falls back to the period's own bounds. */
 	gaugeMin: number | null;
@@ -205,6 +256,7 @@ export interface NormalizedGlobalSettings {
 	refreshInterval: number;
 	/** `"rank"` or a hex colour. */
 	accentColor: string;
+	animationMode: AnimationMode;
 }
 
 export const DEFAULT_KEY_SETTINGS: NormalizedKeySettings = {
@@ -216,6 +268,7 @@ export const DEFAULT_KEY_SETTINGS: NormalizedKeySettings = {
 	backgroundColor: "",
 	pressCycle: false,
 	cycleFields: [],
+	metricOrder: [...METRIC_IDS],
 	gaugeRange: "week",
 	gaugeMin: null,
 	gaugeMax: null,
@@ -231,6 +284,7 @@ export const DEFAULT_GLOBAL_SETTINGS: NormalizedGlobalSettings = {
 	profileName: undefined,
 	refreshInterval: 300,
 	accentColor: "rank",
+	animationMode: DEFAULT_ANIMATION_MODE,
 };
 
 /** Refresh interval bounds, in seconds. */

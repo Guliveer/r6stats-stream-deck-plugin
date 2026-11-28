@@ -20,25 +20,65 @@
 					</select>
 				</sdpi-item>
 
-				<p class="pi-note">Fields to show, in order. The first one is painted on the key.</p>
+				<sdpi-item label="Display">
+					<select id="displayStyle" class="pi-input">
+						<option value="value">Value only</option>
+						<option value="label-value" selected>Label + value</option>
+						<option value="gauge">Gauge ring</option>
+					</select>
+				</sdpi-item>
+				<div id="gaugeSection" hidden>
+					<sdpi-item label="Gauge range">
+						<select id="gaugeRange" class="pi-input">
+							<option value="week">Last 7 days</option>
+							<option value="month">Last 30 days</option>
+							<option value="season">Current season</option>
+							<option value="all-time">All time</option>
+							<option value="manual">Custom minimum / maximum</option>
+						</select>
+					</sdpi-item>
+					<div id="gaugeBounds" class="pi-fields" hidden>
+						<label class="pi-field">
+							<span>Minimum</span>
+							<input id="gaugeMin" type="number" class="pi-input" step="any" placeholder="auto" />
+						</label>
+						<label class="pi-field">
+							<span>Maximum</span>
+							<input id="gaugeMax" type="number" class="pi-input" step="any" placeholder="auto" />
+						</label>
+					</div>
+					<p class="pi-note">
+						The ring places this match's value in the daily range of the same statistic. K/D, kills and deaths can be
+						drawn as a ring; the other fields keep the label layout.
+					</p>
+				</div>
+
+				<p class="pi-note">
+					Tick the fields to show. The first ticked one is painted on the key; the arrows set the order used by "Step to
+					the next field" and "Rotate the fields automatically".
+				</p>
 				<div id="fields" class="pi-checkbox-list"></div>
 
 				<sdpi-item label="On click">
 					<select id="onPress" class="pi-input">
 						<option value="refresh">Refresh the data</option>
 						<option value="step">Step to the next field</option>
-						<option value="auto">Rotate the fields automatically</option>
 						<option value="statscc">Open the match on Stats.CC</option>
 						<option value="tracker">Open the match on Tracker Network</option>
 					</select>
 				</sdpi-item>
+				<p class="pi-note" id="onClickHint"></p>
+
+				<label class="pi-check">
+					<input id="autoCycle" type="checkbox" />
+					<span>Rotate the fields automatically</span>
+				</label>
 				<div class="pi-fields" id="cycleSecondsField" hidden>
 					<label class="pi-field">
 						<span>Rotate every (seconds)</span>
 						<input id="cycleSeconds" type="number" class="pi-input" min="3" max="60" step="1" />
 					</label>
 				</div>
-				<p class="pi-note" id="onClickHint"></p>
 
 				<div class="pi-fields">
 					<label class="pi-field">
@@ -133,6 +173,15 @@
 						<button id="resetGlobalAccent" class="pi-button pi-button--secondary" type="button">Default</button>
 					</label>
 				</div>
+
+				<sdpi-item label="Animation">
+					<select id="animationMode" class="pi-input">
+						<option value="full">Full motion</option>
+						<option value="subtle">Subtle motion</option>
+						<option value="off">Off</option>
+					</select>
+				</sdpi-item>
+				<p class="pi-note">Motion on the keys: gauge sweeps, value transitions and a one-frame change tint.</p>
 
 				<sdpi-item label="Default refresh">
 					<input id="defaultRefresh" type="number" class="pi-input" min="60" max="3600" step="30" placeholder="300" />

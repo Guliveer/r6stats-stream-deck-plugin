@@ -116,6 +116,13 @@
 					Stepping through a setting repaints the key from data it already has, so it costs no request. Text that does
 					not fit its area scrolls across the key instead of shrinking.
 				</p>
+
+				<div id="metricOrderSection" hidden>
+					<p class="pi-note">
+						Order the "Next statistic" click walks through. Use the arrows to move a statistic up or down.
+					</p>
+					<div id="metricOrderList" class="pi-order-list"></div>
+				</div>
 			</section>
 
 			<section class="pi-section">
@@ -187,6 +194,15 @@
 						<button id="resetGlobalAccent" class="pi-button pi-button--secondary" type="button">Default</button>
 					</label>
 				</div>
+
+				<sdpi-item label="Animation">
+					<select id="animationMode" class="pi-input">
+						<option value="full">Full motion</option>
+						<option value="subtle">Subtle motion</option>
+						<option value="off">Off</option>
+					</select>
+				</sdpi-item>
+				<p class="pi-note">Motion on the keys: gauge sweeps, value transitions and a one-frame change tint.</p>
 
 				<sdpi-item label="Default refresh">
 					<input id="refreshInterval" type="number" class="pi-input" min="60" max="3600" step="30" placeholder="300" />

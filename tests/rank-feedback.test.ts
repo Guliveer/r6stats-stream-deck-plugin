@@ -84,7 +84,7 @@ describe("buildRankPresentation", () => {
 
 	it("labels the points as RP and keeps the optional prefix", () => {
 		const withRp = buildRankPresentation({
-			settings: settings({ showRp: true, label: "RANK" }),
+			settings: settings({ label: "RANK" }),
 			state: "ready",
 			rank: RANK,
 		});
@@ -92,8 +92,8 @@ describe("buildRankPresentation", () => {
 	});
 
 	it("grows the rank name when there is no second line", () => {
-		const hidden = buildRankPresentation({ settings: settings({ showRp: false }), state: "ready", rank: RANK });
-		const shown = buildRankPresentation({ settings: settings({ showRp: true }), state: "ready", rank: RANK });
+		const hidden = buildRankPresentation({ settings: settings({ line2: "none" }), state: "ready", rank: RANK });
+		const shown = buildRankPresentation({ settings: settings(), state: "ready", rank: RANK });
 		const hiddenSize = infobarGeometry(hidden.layout).title.fontSize;
 		const shownSize = infobarGeometry(shown.layout).title.fontSize;
 		expect(hidden.layout.hasSubtitle).toBe(false);
@@ -114,23 +114,8 @@ describe("buildRankPresentation", () => {
 		expect(movedGeometry.x).toBeGreaterThan(baseGeometry.x);
 		expect(movedGeometry.title.y).toBeGreaterThan(baseGeometry.title.y);
 		// Never outside the 50 px bar.
-		const last = movedGeometry.match ?? movedGeometry.subtitle ?? movedGeometry.title;
+		const last = movedGeometry.subtitle ?? movedGeometry.title;
 		expect(last.y + last.height).toBeLessThanOrEqual(50);
-	});
-
-	it("adds the last-match line as a third field", () => {
-		const result = buildRankPresentation({
-			settings: settings({ matchEnabled: true, matchFields: ["kda", "rp"] }),
-			state: "ready",
-			rank: RANK,
-			matchText: "8/5/2 · +87",
-		});
-		const geometry = infobarGeometry(result.layout);
-		expect(result.layout.hasMatch).toBe(true);
-		expect(feedbackOf(result).match?.value).toBe("8/5/2 · +87");
-		expect(geometry.match).toBeDefined();
-		expect(geometry.title.y + geometry.title.height).toBeLessThanOrEqual(geometry.subtitle!.y);
-		expect(geometry.subtitle!.y + geometry.subtitle!.height).toBeLessThanOrEqual(geometry.match!.y);
 	});
 
 	it("explains an unplaced player", () => {
@@ -159,14 +144,46 @@ describe("buildRankPresentation", () => {
 	it("applies the alignment to every text item", () => {
 		const feedback = feedbackOf(
 			buildRankPresentation({
-				settings: settings({ align: "right", matchEnabled: true }),
+				settings: settings({ align: "right" }),
 				state: "ready",
 				rank: RANK,
-				matchText: "8/5/2",
 			}),
 		);
 		expect(feedback.title?.alignment).toBe("right");
 		expect(feedback.subtitle?.alignment).toBe("right");
-		expect(feedback.match?.alignment).toBe("right");
+	});
+
+	it("moves the content between lines as configured", () => {
+		const result = buildRankPresentation({
+			settings: settings({ line1: "rp", line2: "rank" }),
+			state: "ready",
+			rank: RANK,
+		});
+		const feedback = feedbackOf(result);
+		expect(feedback.title?.value).toBe("3,250 RP");
+		expect(feedback.subtitle?.value).toBe("Gold II");
+	});
+
+	it("ignores a third line left over from older settings", () => {
+		const result = buildRankPresentation({
+			settings: settings({ line2: "none", line3: "rp" } as never),
+			state: "ready",
+			rank: RANK,
+		});
+		expect(feedbackOf(result).title?.value).toBe("Gold II");
+		expect(feedbackOf(result).subtitle).toBeUndefined();
+		expect(result.layout.hasSubtitle).toBe(false);
+	});
+
+	it("shows the rank when every line is hidden", () => {
+		const feedback = feedbackOf(
+			buildRankPresentation({
+				settings: settings({ line1: "none", line2: "none" }),
+				state: "ready",
+				rank: RANK,
+			}),
+		);
+		expect(feedback.title?.value).toBe("Gold II");
+		expect(feedback.subtitle).toBeUndefined();
 	});
 });

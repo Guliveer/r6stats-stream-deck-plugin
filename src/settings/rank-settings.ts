@@ -1,12 +1,15 @@
-import type { MatchField } from "../statistics/last-match";
-import { MATCH_FIELDS, normalizeMatchFields } from "../statistics/last-match";
-import { PLAYLIST_FILTERS, type PlaylistFilter, type PlayerOverride } from "./types";
+import type { PlayerOverride } from "./types";
 import { effectiveRefreshSeconds, normalizePlayerOverride, type SettingsIssue } from "./normalize";
 
 /** Text alignment on the Neo info bar. */
 export type RankAlign = "left" | "center" | "right";
 
 export const RANK_ALIGNS: readonly RankAlign[] = ["left", "center", "right"];
+
+/** What one of the two text lines of the info bar shows. */
+export const RANK_LINE_CONTENTS = ["rank", "rp", "none"] as const;
+
+export type RankLineContent = (typeof RANK_LINE_CONTENTS)[number];
 
 /** Where the accent bar colour comes from. */
 export type RankAccentMode = "plugin" | "tier" | "custom";
@@ -18,9 +21,6 @@ export const MAX_TITLE_OFFSET = 40;
 export const MIN_TITLE_OFFSET_Y = -8;
 export const MAX_TITLE_OFFSET_Y = 10;
 
-export const MIN_CYCLE_SECONDS = 3;
-export const MAX_CYCLE_SECONDS = 60;
-
 /** Settings stored per Neo info bar action instance. */
 export type RankInfobarSettings = {
 	backgroundColor?: string;
@@ -31,17 +31,13 @@ export type RankInfobarSettings = {
 	/** Optional prefix shown before the rank points, e.g. `RANK`. */
 	label?: string;
 	showIcon?: boolean;
-	showRp?: boolean;
+	/** Content of each text line, top to bottom. */
+	line1?: RankLineContent;
+	line2?: RankLineContent;
 	align?: RankAlign;
-	/** Pixels; moves the whole text block (rank name, RP and match line). */
+	/** Pixels; moves the whole text block (rank name and RP). */
 	titleOffsetX?: number;
 	titleOffsetY?: number;
-	/** Second field: statistics of the most recent match. */
-	matchEnabled?: boolean;
-	matchFields?: MatchField[];
-	matchCycle?: boolean;
-	matchCycleSeconds?: number;
-	matchPlaylist?: PlaylistFilter;
 	/** Seconds; 0 or absent means "use the plugin-wide interval". */
 	refreshInterval?: number;
 	overridePlayer?: boolean;
@@ -57,15 +53,11 @@ export interface NormalizedRankSettings extends PlayerOverride {
 	accentColor: string;
 	label: string;
 	showIcon: boolean;
-	showRp: boolean;
+	line1: RankLineContent;
+	line2: RankLineContent;
 	align: RankAlign;
 	titleOffsetX: number;
 	titleOffsetY: number;
-	matchEnabled: boolean;
-	matchFields: MatchField[];
-	matchCycle: boolean;
-	matchCycleSeconds: number;
-	matchPlaylist: PlaylistFilter;
 	refreshInterval: number;
 }
 
@@ -76,15 +68,11 @@ export const DEFAULT_RANK_SETTINGS: NormalizedRankSettings = {
 	accentColor: "#E4B33F",
 	label: "",
 	showIcon: true,
-	showRp: true,
+	line1: "rank",
+	line2: "rp",
 	align: "left",
 	titleOffsetX: 0,
 	titleOffsetY: 0,
-	matchEnabled: false,
-	matchFields: ["kda", "rp", "score"],
-	matchCycle: false,
-	matchCycleSeconds: 6,
-	matchPlaylist: "all",
 	refreshInterval: 0,
 	overridePlayer: false,
 	platform: "",
@@ -136,10 +124,12 @@ function normalizeAccentMode(value: unknown): RankAccentMode {
 		: DEFAULT_RANK_SETTINGS.accentMode;
 }
 
-function normalizePlaylist(value: unknown): PlaylistFilter {
-	return typeof value === "string" && (PLAYLIST_FILTERS as readonly string[]).includes(value)
-		? (value as PlaylistFilter)
-		: DEFAULT_RANK_SETTINGS.matchPlaylist;
+function normalizeLineContent(value: unknown, fallback: RankLineContent): RankLineContent {
+	// Removed option: older layouts stored the last-match line here.
+	if (value === "match") return "none";
+	return typeof value === "string" && (RANK_LINE_CONTENTS as readonly string[]).includes(value)
+		? (value as RankLineContent)
+		: fallback;
 }
 
 /** Coerces possibly-string settings from the property inspector into valid values. */
@@ -154,7 +144,8 @@ export function normalizeRankSettings(settings: RankInfobarSettings | undefined)
 		accentColor: normalizeColor(raw.accentColor, DEFAULT_RANK_SETTINGS.accentColor),
 		label: normalizeLabel(raw.label),
 		showIcon: normalizeBoolean(raw.showIcon, DEFAULT_RANK_SETTINGS.showIcon),
-		showRp: normalizeBoolean(raw.showRp, DEFAULT_RANK_SETTINGS.showRp),
+		line1: normalizeLineContent(raw.line1, DEFAULT_RANK_SETTINGS.line1),
+		line2: normalizeLineContent(raw.line2, DEFAULT_RANK_SETTINGS.line2),
 		align: normalizeAlign(raw.align),
 		titleOffsetX: normalizeInt(
 			raw.titleOffsetX,
@@ -168,16 +159,6 @@ export function normalizeRankSettings(settings: RankInfobarSettings | undefined)
 			MAX_TITLE_OFFSET_Y,
 			DEFAULT_RANK_SETTINGS.titleOffsetY,
 		),
-		matchEnabled: normalizeBoolean(raw.matchEnabled, DEFAULT_RANK_SETTINGS.matchEnabled),
-		matchFields: normalizeMatchFields(raw.matchFields, DEFAULT_RANK_SETTINGS.matchFields),
-		matchCycle: normalizeBoolean(raw.matchCycle, DEFAULT_RANK_SETTINGS.matchCycle),
-		matchCycleSeconds: normalizeInt(
-			raw.matchCycleSeconds,
-			MIN_CYCLE_SECONDS,
-			MAX_CYCLE_SECONDS,
-			DEFAULT_RANK_SETTINGS.matchCycleSeconds,
-		),
-		matchPlaylist: normalizePlaylist(raw.matchPlaylist),
 		refreshInterval: typeof refresh === "number" && Number.isFinite(refresh) && refresh > 0 ? Math.round(refresh) : 0,
 		...normalizePlayerOverride(raw),
 	};
@@ -202,11 +183,6 @@ export function resolveAccentColor(
 	}
 }
 
-/** Seconds between last-match field rotations. */
-export function cycleSeconds(settings: NormalizedRankSettings): number {
-	return normalizeInt(settings.matchCycleSeconds, MIN_CYCLE_SECONDS, MAX_CYCLE_SECONDS, 6);
-}
-
 /** Kept for the property inspector preview of the effective refresh interval. */
 export function rankRefreshSeconds(settings: NormalizedRankSettings, interval: number): number {
 	return effectiveRefreshSeconds(interval, {
@@ -215,10 +191,8 @@ export function rankRefreshSeconds(settings: NormalizedRankSettings, interval: n
 		profileName: undefined,
 		refreshInterval: settings.refreshInterval > 0 ? settings.refreshInterval : 300,
 		accentColor: "rank",
+		animationMode: "off",
 	});
 }
-
-/** Fields a matched UI should offer; exported so the inspector lists the same set. */
-export const AVAILABLE_MATCH_FIELDS: readonly MatchField[] = MATCH_FIELDS;
 
 export type RankSettingsIssue = SettingsIssue;

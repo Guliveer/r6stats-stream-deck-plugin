@@ -32,12 +32,12 @@ Screenshots (add real captures before publishing):
   scrolling for text that is too wide, plus clear states for loading, missing configuration, missing
   key, errors, rate limits and periods without matches.
 - **Neo info bar action:** “R6 Rank (Infobar)” shows the current-season rank with its artwork and RP,
-  on a 232×50 layout with custom background, text and accent colours, optional icon, optional RP (the
-  name grows when RP is hidden), prefix label, left/centre/right alignment and pixel offsets for the
+  on a 232×50 layout with custom background, text and accent colours, optional icon, an optional RP
+  line (the name grows when it is hidden), prefix label, left/centre/right alignment and pixel offsets for the
   text block. Artwork is always the current generation.
-- **Last-match display:** a second field on the info bar and a separate “R6 Last Match” key can show
-  K/D/A, K/D, kills, deaths, assists, headshots, RP change, match score, result, map or mode,
-  from any playlist, optionally auto-cycling through the selected fields.
+- **Last-match display:** a separate “R6 Last Match” key can show K/D/A, K/D, kills, deaths, assists,
+  headshots, RP change, match score, result, map or mode, from any playlist, optionally auto-cycling
+  through the selected fields.
 - **Profile link keys:** “R6 Profile Link” opens your saved profile on [Stats.CC](https://stats.cc) or
   [r6.tracker.network](https://r6.tracker.network), with the site icon, the player's avatar or their
   current rank drawn on the key.
@@ -47,6 +47,9 @@ Screenshots (add real captures before publishing):
 - **Native property inspector** (HTML/CSS/JavaScript) with profile search, key validation and feedback for
   every documented failure mode.
 - **No redundant repaints:** a key is only updated when its rendered image actually changes.
+- **Restrained motion:** a gauge sweeps from its previous value to the new one, values count to their
+  new number, and a changed value is tinted for a single frame. Motion is a short, cancellable
+  flipbook; **Full**, **Subtle** and **Off** are one setting.
 
 ## Requirements
 
@@ -74,6 +77,7 @@ Configuration is split into two parts inside the action's property inspector.
 | **Platform**        | Ubisoft platform slug, loaded from `GET /v2/config` (`pc`, `playstation`, `xbox`).                                                 |
 | **Player**          | Search by username, then pick the matching profile. The profile id and name are persisted.                                         |
 | **Accent colour**   | Plugin-wide accent: **Rank colour** follows the rank's tier colour, or pick a custom colour. The info bar defaults to this accent. |
+| **Animation**       | **Full motion**, **Subtle motion** or **Off** for gauge sweeps and value transitions on the keys.                                  |
 | **Default refresh** | Seconds between refreshes (60–3600). Keys can override it.                                                                         |
 
 The buttons **Save settings** and **Test connection** persist changes and validate them against
@@ -105,15 +109,47 @@ season's record, so the period and playlist settings do not apply to them.
 **On click** picks what a click does: refresh the key (the default) or step to the next value of one
 setting — **Statistic**, **Time range**, **Playlist** or **Display style** — in the plugin's documented
 order (`K/D → RP change → …`, `24h → Today → …`). Stepping repaints from the cached data, so it costs no
-request. Presses give no success feedback; only a failed refresh raises the red alert badge.
+request; only a step into the ring may need the range's match history the first time, and that answer is
+cached afterwards. Presses give no success feedback; only a failed refresh raises the red alert badge.
+For **Statistic** the order is yours: the inspector lists every statistic with up/down arrows, and that
+order is what **Next statistic** walks through (unmoved statistics follow in the documented order).
 
 **Gauge ring** replaces the plain value with a ring: a circle with a gap at the bottom (about a quarter
-of the circumference), the value in the middle and the ends printed under the opening. It is available
-for **K/D**, **HS %** and **Win %**: gauges need one number, so wins/losses, counts, RP and rank keys
-keep their normal face. **Gauge range** picks where the ends come from — **Last 7 days**, **Last 30
-days**, **Current season** or **All time** — and both ends are the lowest and highest daily value of
-that statistic inside the _same_ chosen range, independent of the period the key shows. With **Custom
-minimum / maximum** you pin the ends yourself.
+of the circumference), the value in the middle and the ends printed under the opening. Every statistic
+that is a single number can be a ring — **K/D**, **RP change**, **Win %**, **Kills**, **Deaths**,
+**Matches** and **HS %**. A wins/losses record and the two rank statistics have no single value, so they
+keep their normal face and the style cycle skips the ring for them instead of repeating a step.
+**Gauge range** picks where the ends come from — **Last 7 days**, **Last 30 days**, **Current season** or
+**All time** — and both ends are the lowest and highest daily value of that statistic inside the _same_
+chosen range, independent of the period the key shows. With **Custom minimum / maximum** you pin the ends
+yourself; a custom range with only one end filled falls back to **Last 7 days**. When the chosen range
+holds no usable day the ring is still drawn, empty, with `NO RANGE` under it, rather than silently
+looking like **Label + value**.
+
+### Motion
+
+Stream Deck rasterizes an SVG when it is set and `setImage` does not accept animated formats, so the
+plugin animates the way Elgato's guidelines describe: a short flipbook of complete SVG frames, at most
+ten per second, only while a value is actually changing. There is no CSS, SMIL, GIF or video animation
+on a key, and no animation runs for a static value.
+
+- **Gauge sweep:** a new value moves the arc from the value already on the key to the new one with an
+  ease-out curve, over about 500–700 ms. Both ends of the range stay fixed, so the arc never rescales
+  mid-move; a changed range, statistic, period, playlist or display style paints once instead.
+- **Value transition:** a numeric value counts to its new number with the same curve, over about
+  300–500 ms. The last frame is always the exact formatted value, so an interrupted animation can never
+  leave a rounded number on the key.
+- **Change tint:** after a change, the value is tinted green (up) or red (down) for one 100 ms frame and
+  then returns to the normal palette. RP change already carries its sign in the accent colour, so it
+  skips the tint.
+- **Stagger:** each key starts 0–130 ms after its update, derived from the action id. The delay is stable
+  for a key, so neighbours never sweep in perfect sync and a repaint never changes the offset.
+- **Interruption:** a newer value, a settings change, the key disappearing or the plugin shutting down
+  cancels pending frames. A refresh keeps the last valid value on the key until fresh data replaces it.
+
+**Animation** in the plugin defaults picks the level: **Full motion** (default), **Subtle motion** (same
+frames, shorter and without the tint) or **Off** (data still updates immediately, with a single paint).
+The setting is global because it is a comfort/accessibility choice, not a per-key design choice.
 
 ### Profile link keys (`R6 Profile Link`)
 
@@ -155,32 +191,35 @@ inset to 112 px, so the logo does not touch the key edges.
 A separate, display-only action for the Stream Deck Neo info bar. It shares the plugin-wide Stats.CC
 account settings (platform, player, accent, default refresh) and adds:
 
-| Setting             | Values                                                    | Default        |
-| ------------------- | --------------------------------------------------------- | -------------- |
-| **Background**      | Any colour                                                | `#10141B`      |
-| **Text colour**     | Any colour, used for the rank name and the line below it  | `#F5F7FA`      |
-| **Accent**          | Rank tier colour (Copper…Champion) or a custom colour     | Tier colour    |
-| **Prefix**          | Optional label shown before the rank points, e.g. `RANK`  | Empty          |
-| **Show rank icon**  | On / off; the text expands when the icon is hidden        | On             |
-| **Show RP**         | On / off (`3,250 RP`); hiding it makes the rank name grow | On             |
-| **Alignment**       | Left / centre / right                                     | Left           |
-| **Name offset X/Y** | Moves the text block in pixels; clamped inside the bar    | 0 / 0          |
-| **Last match**      | On / off plus playlist, fields and auto-cycle             | Off            |
-| **Refresh**         | “Use plugin default” or 1/5/15/30/60 minutes              | Plugin default |
+| Setting             | Values                                                   | Default        |
+| ------------------- | -------------------------------------------------------- | -------------- |
+| **Background**      | Any colour                                               | `#10141B`      |
+| **Text colour**     | Any colour, used for the rank name and the line below it | `#F5F7FA`      |
+| **Accent**          | Rank tier colour (Copper…Champion) or a custom colour    | Tier colour    |
+| **Prefix**          | Optional label shown before the rank points, e.g. `RANK` | Empty          |
+| **Show rank icon**  | On / off; the text expands when the icon is hidden       | On             |
+| **Lines**           | Rank name, RP or hidden for the top and the second line  | Rank / RP      |
+| **Alignment**       | Left / centre / right                                    | Left           |
+| **Name offset X/Y** | Moves the text block in pixels; clamped inside the bar   | 0 / 0          |
+| **Refresh**         | “Use plugin default” or 1/5/15/30/60 minutes             | Plugin default |
 
 Ranks come from the profile's `ranked_season_records` entry for `constants.slugs.current_season`, with
 display names and tiers from `GET /v2/config`. An unplaced player shows `No Rank` and “Place this
 season”. The info bar is not pressable, so errors and setup states are rendered as text on the bar.
+
+**Lines** assign what each of the two rows shows, so the RP can sit on the big top line with the rank
+name under it. Empty lines are closed up and the remaining text grows: with two lines they are 21 px and
+15 px, and a single line fills the bar at 30 px.
 
 Every colour has a **Default** button, the name offset has **Reset position**, and the accent offers
 **Plugin default** (the plugin-wide accent), **Rank tier colour** and a custom colour.
 
 Because Stream Deck only accepts a layout _path_, the info bar layout is generated from the settings
 and written once per distinct combination into `layouts/dynamic/` inside the plugin folder. That is
-what makes the pixel offsets, the growing name and the third line possible. If the folder cannot be
+what makes the pixel offsets, the growing name and the second line possible. If the folder cannot be
 written, the plugin falls back to the static `layouts/rank-*.json` files.
 
-### Last match (`R6 Last Match` and the info bar's second field)
+### Last match (`R6 Last Match` key)
 
 Shows the most recent match of the selected playlist, straight from
 `GET /v2/profiles/{id}/matches?limit=1`:
@@ -199,13 +238,20 @@ Shows the most recent match of the selected playlist, straight from
 - **Playlist** selects which queue the match comes from: all playlists, ranked, quick match or
   unranked.
 - **On click** is the single choice for what the key does: refresh the data, step to the next selected
-  field (no request, no success flash), rotate the fields automatically (3–60 seconds, repainting from
-  the cached match), or open the shown match on **Stats.CC** (`stats.cc/siege/matches/{match id}`) or
+  field (no request, no success flash), or open the shown match on **Stats.CC** (`stats.cc/siege/matches/{match id}`) or
   **Tracker Network** (`r6.tracker.network/r6siege/matches/{match id}`). Before the first match has
   loaded every choice refreshes the key instead. Only a failed refresh raises the alert badge.
-- **Fields** are a checkbox list; on the info bar they are joined on one line, on the key the shown
-  field is the first selected one (or the current one while stepping or rotating). The info bar keeps
-  its own last-match settings and auto-cycle.
+- **Auto-cycle** is a separate checkbox, independent of the click action: when on, the key rotates
+  through the ticked fields every 3–60 seconds, repainting from the cached match, while a click keeps
+  doing whatever **On click** says.
+- **Fields** are a checkbox list with up/down arrows: the ticked order is the order **Step to the next
+  field** and the **Auto-cycle** checkbox walk through, and the first ticked field is the one painted on
+  the key.
+- **Display** offers the same three faces as the statistic key: **Value only**, **Label + value** and
+  **Gauge ring**. The ring covers **K/D**, **Kills** and **Deaths**: the match's value is placed in the
+  daily range of the same statistic, so the ring answers “how did this match compare with my recent
+  matches?”. **Gauge range** (Last 7 days by default, another preset, or custom ends) works exactly like
+  the statistic key's, and the remaining fields keep the label layout.
 
 ### Player and platform overrides
 

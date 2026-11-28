@@ -15,6 +15,8 @@ import { isStatsApiError, type ApiErrorKind } from "../api/errors";
 import { bundledIconDataUri } from "../render/bundled-icons";
 import { formatCount } from "../render/format";
 import { toImageDataUrl, buildKeySvg } from "../render/key-image";
+import { KeyAnimator } from "../render/animation";
+import { planTransition } from "../render/motion";
 import { nextScrollPhase, scrollFrame, scrollable } from "../render/scroll";
 import { buildKeyView, type KeyErrorInfo, type KeyView } from "../render/view";
 import {
@@ -26,8 +28,10 @@ import {
 } from "../settings/normalize";
 import {
 	DEFAULT_GLOBAL_SETTINGS,
+	gaugePresetFor,
 	isGaugeMetric,
 	MAX_REFRESH_SECONDS,
+	type GaugePreset,
 	type GlobalSettings,
 	type KeySettings,
 	type MetricId,
@@ -49,6 +53,16 @@ function isRankMetric(metric: MetricId): boolean {
 	return RANK_METRICS.includes(metric);
 }
 
+/**
+ * Range preset the ring's ends come from. A custom range without both values
+ * would leave the ring without ends, so it falls back to the week preset instead
+ * of painting a ring that cannot be filled.
+ */
+function gaugeRangeFor(settings: NormalizedKeySettings): GaugePreset | undefined {
+	if (settings.displayStyle !== "gauge" || !isGaugeMetric(settings.metric)) return undefined;
+	return gaugePresetFor(settings);
+}
+
 interface ActionRuntime {
 	action: KeyAction<KeySettings>;
 	settings: NormalizedKeySettings;
@@ -66,6 +80,10 @@ interface ActionRuntime {
 	scrollPhase: number;
 	/** Set when the key disappeared; late async results must not paint or animate. */
 	disposed?: boolean;
+	/** One flipbook at a time for this key. */
+	animator: KeyAnimator;
+	/** View currently on the key; animations start from what the user can see. */
+	displayed?: KeyView;
 }
 
 interface RenderOutcome {
@@ -103,6 +121,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 
 	override async onWillAppear(ev: WillAppearEvent<KeySettings>): Promise<void> {
 		if (!ev.action.isKey()) return;
+		this.runtimes.get(ev.action.id)?.animator.cancel();
 		this.stopTimer(ev.action.id);
 		this.runtimes.set(ev.action.id, {
 			action: ev.action,
@@ -115,6 +134,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 			generation: 0,
 			scrollTimer: undefined,
 			scrollPhase: 0,
+			animator: new KeyAnimator(),
 		});
 
 		try {
@@ -129,6 +149,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 	override onWillDisappear(ev: WillDisappearEvent<KeySettings>): void {
 		const runtime = this.runtimes.get(ev.action.id);
 		if (runtime) runtime.disposed = true;
+		runtime?.animator.cancel();
 		this.stopTimer(ev.action.id);
 		this.runtimes.delete(ev.action.id);
 	}
@@ -287,14 +308,14 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		try {
 			if (!target.profileId) {
 				await this.clearTitle(runtime);
-				await this.paint(runtime, buildKeyView({ profileSelected: false, settings, loading: false }));
+				await this.show(runtime, buildKeyView({ profileSelected: false, settings, loading: false }));
 				return { ok: false };
 			}
 
 			// A loading view is only useful before the key has shown anything; repainting
 			// it on every refresh would flash the key and defeat the change check below.
 			if (showLoading && runtime.lastImage === undefined) {
-				await this.paint(runtime, buildKeyView({ profileSelected: true, settings, loading: true }));
+				await this.show(runtime, buildKeyView({ profileSelected: true, settings, loading: true }));
 			}
 
 			// Rank metrics do not go through the statistics service: they read the
@@ -307,20 +328,19 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 			// Any other metric owns the key image only: a rank title would go stale.
 			await this.clearTitle(runtime);
 
+			const boundsRange = gaugeRangeFor(settings);
 			const response = await this.service.evaluate({
 				profileId: target.profileId,
 				metric: settings.metric,
 				period: settings.period,
 				playlist: settings.playlist,
 				timezone: systemTimeZone(),
-				...(settings.displayStyle === "gauge" && isGaugeMetric(settings.metric) && settings.gaugeRange !== "manual"
-					? { boundsRange: settings.gaugeRange }
-					: {}),
+				...(boundsRange ? { boundsRange } : {}),
 			});
 
 			if (generation !== runtime.generation) return { ok: false };
 
-			await this.paint(
+			await this.show(
 				runtime,
 				buildKeyView({
 					profileSelected: true,
@@ -335,7 +355,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 			if (generation !== runtime.generation) return { ok: false };
 			const info = toKeyError(error);
 			await this.clearTitle(runtime);
-			await this.paint(runtime, buildKeyView({ profileSelected: true, settings, loading: false, error: info }));
+			await this.show(runtime, buildKeyView({ profileSelected: true, settings, loading: false, error: info }));
 			const retry =
 				info.kind === "rate_limited" && info.retryAfterSeconds !== undefined ? info.retryAfterSeconds : undefined;
 			return retry === undefined ? { ok: false } : { ok: false, retryAfterSeconds: retry };
@@ -362,6 +382,10 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		const peak = metric === "peak-rank";
 		const rank = peak ? await this.service.getPeakRank(profileId) : await this.service.getCurrentRank(profileId);
 		if (generation !== runtime.generation) return;
+		// The rank badge is a bitmap, not an SVG frame: stop any value flipbook and
+		// forget the old view so switching back does not animate from stale data.
+		runtime.animator.cancel();
+		runtime.displayed = undefined;
 
 		const artwork = bundledIconDataUri(rankIconRelativePath(rank.slug) ?? UNRANKED_ARTWORK);
 		if (artwork) {
@@ -377,7 +401,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 				}
 			}
 		} else {
-			await this.paint(runtime, {
+			await this.show(runtime, {
 				label: peak ? "PEAK RANK" : "CURRENT RANK",
 				value: rank.display,
 				caption: rank.points === null ? "THIS SEASON" : `${formatCount(rank.points)} RP`,
@@ -412,7 +436,23 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 	 * Skips the image update when the rendered SVG is identical to the last one and
 	 * starts the marquee when some text is wider than its area.
 	 */
-	private async paint(runtime: ActionRuntime, view: KeyView): Promise<void> {
+	private async show(runtime: ActionRuntime, view: KeyView): Promise<void> {
+		if (runtime.disposed) return;
+		const plan = planTransition(runtime.displayed, view, this.globals.animationMode, runtime.action.id);
+		if (!plan) {
+			runtime.animator.cancel();
+			runtime.displayed = view;
+			await this.paint(runtime, view);
+			return;
+		}
+		runtime.animator.play(plan, (frame, index) => {
+			if (runtime.disposed) return;
+			runtime.displayed = frame;
+			void this.paint(runtime, frame, index === plan.frames.length - 1);
+		});
+	}
+
+	private async paint(runtime: ActionRuntime, view: KeyView, finish = true): Promise<void> {
 		if (runtime.disposed) return;
 		this.stopScroll(runtime);
 		const image = toImageDataUrl(buildKeySvg(view));
@@ -425,7 +465,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 				streamDeck.logger.debug(`Could not set key image: ${error instanceof Error ? error.message : "unknown"}`);
 			}
 		}
-		if (scrollable(view)) this.startScroll(runtime, view);
+		if (finish && scrollable(view)) this.startScroll(runtime, view);
 	}
 
 	/** Paints successive marquee frames until the next full repaint stops it. */

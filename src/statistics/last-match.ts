@@ -1,4 +1,5 @@
 import type { ConfigEntity, ProfileMatchEntity } from "../api/types";
+import type { MetricId } from "../settings/types";
 
 /** Metrics a last-match key or the info bar can show. */
 export const MATCH_FIELDS = [
@@ -178,6 +179,29 @@ export function matchLine(summary: MatchSummary, fields: readonly MatchField[], 
 	const characters = [...line];
 	if (characters.length <= limit) return line;
 	return `${characters.slice(0, Math.max(1, limit - 1)).join("")}…`;
+}
+
+/**
+ * Last-match fields a gauge ring can place: they are a single number with the
+ * same meaning as a statistic, so the statistic's range ends fit them.
+ */
+export const MATCH_FIELD_METRICS: Partial<Record<MatchField, MetricId>> = {
+	kd: "kd",
+	kills: "kills",
+	deaths: "deaths",
+};
+
+/** The statistic whose gauge range belongs to a field, when it has one. */
+export function matchFieldMetric(field: MatchField): MetricId | undefined {
+	return MATCH_FIELD_METRICS[field];
+}
+
+/** Numeric value of a field, or `null` for text fields (`—`, map, score, K/D/A). */
+export function matchFieldNumber(summary: MatchSummary, field: MatchField): number | null {
+	const raw = summary.values[field];
+	if (!raw || raw === "—") return null;
+	const numeric = Number(raw);
+	return Number.isFinite(numeric) ? numeric : null;
 }
 
 /** Key caption for one match field. */

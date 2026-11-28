@@ -1,5 +1,5 @@
 {
-	"id": "infobar-1g19ixf",
+	"id": "infobar-1ha8erc",
 	"controller": "Neo",
 	"items": [
 		{
@@ -36,19 +36,31 @@
 			"bar_border_c": "#E4B33F"
 		},
 		{
+			"key": "icon",
+			"type": "pixmap",
+			"rect": [
+				8,
+				8,
+				34,
+				34
+			],
+			"zOrder": 1,
+			"value": "imgs/ranks/v7-unranked.webp"
+		},
+		{
 			"key": "title",
 			"type": "text",
 			"rect": [
-				14,
+				53,
 				1,
-				210,
+				171,
 				26
 			],
 			"zOrder": 1,
 			"alignment": "left",
 			"color": "#F5F7FA",
 			"font": {
-				"size": 22,
+				"size": 21,
 				"weight": 700
 			},
 			"text-overflow": "ellipsis",
@@ -58,16 +70,16 @@
 			"key": "subtitle",
 			"type": "text",
 			"rect": [
-				14,
-				28,
-				210,
-				14
+				53,
+				27,
+				171,
+				18
 			],
 			"zOrder": 1,
 			"alignment": "left",
 			"color": "#F5F7FA",
 			"font": {
-				"size": 12,
+				"size": 15,
 				"weight": 500
 			},
 			"text-overflow": "ellipsis",

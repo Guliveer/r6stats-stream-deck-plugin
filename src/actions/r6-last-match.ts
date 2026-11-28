@@ -14,18 +14,28 @@ import type { StatsApiClient } from "../api/client";
 import { isStatsApiError } from "../api/errors";
 import { buildKeySvg, toImageDataUrl } from "../render/key-image";
 import { buildMatchKeyView } from "../render/match-view";
+import { KeyAnimator } from "../render/animation";
+import { planTransition } from "../render/motion";
 import { nextScrollPhase, scrollFrame, scrollable } from "../render/scroll";
 import type { KeyView } from "../render/view";
 import { DEFAULT_MATCH_SETTINGS, normalizeMatchSettings } from "../settings/match-settings";
 import type { LastMatchSettings, NormalizedMatchSettings } from "../settings/match-settings";
-import { effectiveRefreshSeconds, effectiveTarget, normalizeGlobalSettings } from "../settings/normalize";
+import {
+	effectiveRefreshSeconds,
+	effectiveTarget,
+	normalizeGlobalSettings,
+	systemTimeZone,
+} from "../settings/normalize";
 import {
 	DEFAULT_GLOBAL_SETTINGS,
+	gaugePresetFor,
 	MAX_REFRESH_SECONDS,
 	type GlobalSettings,
+	type MetricId,
 	type NormalizedGlobalSettings,
 } from "../settings/types";
-import { summarizeMatch, type MatchSummary } from "../statistics/last-match";
+import type { MetricBounds } from "../statistics/extremes";
+import { MATCH_FIELD_METRICS, summarizeMatch, type MatchSummary } from "../statistics/last-match";
 import { buildMatchUrl } from "../statistics/profile-links";
 import type { StatisticsService } from "../statistics/service";
 import { createSharedService, sharedClient } from "../shared";
@@ -44,11 +54,17 @@ interface MatchRuntime {
 	generation: number;
 	fieldIndex: number;
 	summary?: MatchSummary;
+	/** Gauge ends per statistic, so rotating fields needs no further request. */
+	bounds?: Partial<Record<MetricId, MetricBounds>>;
 	/** Marquee animation for text that does not fit the key. */
 	scrollTimer: ReturnType<typeof setInterval> | undefined;
 	scrollPhase: number;
 	/** Set when the key disappeared; late async results must not paint or animate. */
 	disposed?: boolean;
+	/** One flipbook at a time for this key. */
+	animator: KeyAnimator;
+	/** View currently on the key; animations start from what the user can see. */
+	displayed?: KeyView;
 }
 
 interface RenderOutcome {
@@ -78,6 +94,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 
 	override async onWillAppear(ev: WillAppearEvent<LastMatchSettings>): Promise<void> {
 		if (!ev.action.isKey()) return;
+		this.runtimes.get(ev.action.id)?.animator.cancel();
 		this.stopTimers(ev.action.id);
 		this.runtimes.set(ev.action.id, {
 			action: ev.action,
@@ -91,6 +108,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			fieldIndex: 0,
 			scrollTimer: undefined,
 			scrollPhase: 0,
+			animator: new KeyAnimator(),
 		});
 		try {
 			await this.ensureGlobals();
@@ -104,6 +122,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 	override onWillDisappear(ev: WillDisappearEvent<LastMatchSettings>): void {
 		const runtime = this.runtimes.get(ev.action.id);
 		if (runtime) runtime.disposed = true;
+		runtime?.animator.cancel();
 		this.stopTimers(ev.action.id);
 		this.runtimes.delete(ev.action.id);
 	}
@@ -136,11 +155,11 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			return;
 		}
 
-		if (onPress === "step" || onPress === "auto") {
+		if (onPress === "step") {
 			if (runtime.settings.fields.length > 1) {
 				runtime.fieldIndex += 1;
 				if (runtime.summary) {
-					await this.paint(runtime, this.viewFor(runtime));
+					await this.show(runtime, this.viewFor(runtime));
 					this.scheduleCycle(id);
 					return;
 				}
@@ -251,12 +270,12 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			clearTimeout(runtime.cycleTimer);
 			runtime.cycleTimer = undefined;
 		}
-		if (runtime.settings.onPress !== "auto" || runtime.settings.fields.length < 2) return;
+		if (!runtime.settings.autoCycle || runtime.settings.fields.length < 2) return;
 		runtime.cycleTimer = setTimeout(() => {
 			runtime.cycleTimer = undefined;
 			runtime.fieldIndex += 1;
 			if (runtime.summary) {
-				void this.paint(runtime, this.viewFor(runtime));
+				void this.show(runtime, this.viewFor(runtime));
 			}
 			this.scheduleCycle(id);
 		}, runtime.settings.cycleSeconds * 1000);
@@ -278,11 +297,53 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		}
 		const fields = runtime.settings.fields;
 		const field = fields[runtime.fieldIndex % fields.length] ?? fields[0] ?? "kda";
+		const metric = MATCH_FIELD_METRICS[field];
 		return buildMatchKeyView({
 			summary,
 			field,
-			backgroundColor: runtime.settings.backgroundColor,
+			settings: runtime.settings,
+			bounds: metric ? (runtime.bounds?.[metric] ?? null) : null,
 		});
+	}
+
+	/**
+	 * Gauge ends for the numeric fields of this key, and only when it draws rings.
+	 * The range's match history is shared between the fields through the service
+	 * cache, so a ring costs one history paging run, not one per field.
+	 */
+	private async loadGaugeBounds(
+		profileId: string,
+		settings: NormalizedMatchSettings,
+	): Promise<Partial<Record<MetricId, MetricBounds>>> {
+		if (settings.displayStyle !== "gauge") return {};
+		const range = gaugePresetFor(settings);
+		if (!range) return {};
+
+		const metrics = new Set<MetricId>();
+		for (const field of settings.fields) {
+			const metric = MATCH_FIELD_METRICS[field];
+			if (metric) metrics.add(metric);
+		}
+		if (metrics.size === 0) return {};
+
+		const timezone = systemTimeZone();
+		const bounds: Partial<Record<MetricId, MetricBounds>> = {};
+		try {
+			const entries = await Promise.all(
+				[...metrics].map(
+					async (metric) =>
+						[
+							metric,
+							await this.service.getMetricBounds(profileId, metric, settings.playlist, range, timezone),
+						] as const,
+				),
+			);
+			for (const [metric, value] of entries) if (value) bounds[metric] = value;
+		} catch (error) {
+			// A missing range only costs the ring's ends; the value still paints.
+			streamDeck.logger.debug(`Could not load the gauge range: ${error instanceof Error ? error.message : "unknown"}`);
+		}
+		return bounds;
 	}
 
 	private async runAndSchedule(id: string, showLoading: boolean): Promise<void> {
@@ -307,7 +368,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 
 		try {
 			if (!target.profileId) {
-				await this.paint(runtime, {
+				await this.show(runtime, {
 					label: "LAST MATCH",
 					value: "SET UP",
 					caption: "Choose a player",
@@ -321,7 +382,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			}
 
 			if (showLoading && runtime.lastImage === undefined) {
-				await this.paint(runtime, {
+				await this.show(runtime, {
 					label: "LAST MATCH",
 					value: "…",
 					caption: "Loading",
@@ -339,13 +400,15 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			if (generation !== runtime.generation) return { ok: false };
 
 			runtime.summary = match ? summarizeMatch(match, config) : undefined;
-			await this.paint(runtime, this.viewFor(runtime));
+			runtime.bounds = await this.loadGaugeBounds(target.profileId, settings);
+			if (generation !== runtime.generation) return { ok: false };
+			await this.show(runtime, this.viewFor(runtime));
 			return { ok: Boolean(match) };
 		} catch (error) {
 			if (generation !== runtime.generation) return { ok: false };
 			const message = isStatsApiError(error) ? error.message : "Unexpected error.";
 			streamDeck.logger.warn(`Last match refresh failed: ${message}`);
-			await this.paint(runtime, {
+			await this.show(runtime, {
 				label: "LAST MATCH",
 				value: "ERROR",
 				caption: "Press to retry",
@@ -365,7 +428,23 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		}
 	}
 
-	private async paint(runtime: MatchRuntime, view: KeyView): Promise<void> {
+	private async show(runtime: MatchRuntime, view: KeyView): Promise<void> {
+		if (runtime.disposed) return;
+		const plan = planTransition(runtime.displayed, view, this.globals.animationMode, runtime.action.id);
+		if (!plan) {
+			runtime.animator.cancel();
+			runtime.displayed = view;
+			await this.paint(runtime, view);
+			return;
+		}
+		runtime.animator.play(plan, (frame, index) => {
+			if (runtime.disposed) return;
+			runtime.displayed = frame;
+			void this.paint(runtime, frame, index === plan.frames.length - 1);
+		});
+	}
+
+	private async paint(runtime: MatchRuntime, view: KeyView, finish = true): Promise<void> {
 		if (runtime.disposed) return;
 		this.stopScroll(runtime);
 		const image = toImageDataUrl(buildKeySvg(view));
@@ -377,7 +456,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 				streamDeck.logger.debug(`Could not set key image: ${error instanceof Error ? error.message : "unknown"}`);
 			}
 		}
-		if (scrollable(view)) this.startScroll(runtime, view);
+		if (finish && scrollable(view)) this.startScroll(runtime, view);
 	}
 
 	private startScroll(runtime: MatchRuntime, view: KeyView): void {

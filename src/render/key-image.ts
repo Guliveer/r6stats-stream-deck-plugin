@@ -144,7 +144,9 @@ function layoutFor(view: KeyView): Layout {
 		case "value":
 			return { labelSize: 0, valueY: 86, valueSize: 62, valueMinimum: 26, captionY: 121, captionSize: 15 };
 		case "gauge":
-			// Without numeric bounds the gauge cannot be drawn: keep the normal layout.
+			// A gauge the statistic cannot draw falls back to the label layout. A ring
+			// without ends keeps the ring, so the style stays visibly different and the
+			// caption can explain the missing range.
 			if (!isGaugeView(view)) {
 				return {
 					labelY: 42,
@@ -156,7 +158,9 @@ function layoutFor(view: KeyView): Layout {
 					captionSize: 15,
 				};
 			}
-			return { labelY: 27, labelSize: 14, valueY: 88, valueSize: 24, valueMinimum: 15, captionSize: 12 };
+			return view.gauge
+				? { labelY: 27, labelSize: 14, valueY: 88, valueSize: 24, valueMinimum: 15, captionSize: 12 }
+				: { labelY: 27, labelSize: 14, valueY: 88, valueSize: 24, valueMinimum: 15, captionY: 126, captionSize: 11 };
 		case "label-value":
 		default:
 			return {
@@ -172,7 +176,7 @@ function layoutFor(view: KeyView): Layout {
 }
 
 function isGaugeView(view: KeyView): boolean {
-	return view.style === "gauge" && view.gauge !== undefined;
+	return view.style === "gauge" && (view.gauge !== undefined || view.rangeMissing === true);
 }
 
 /** All text runs of the key, in painting order. Shared by rendering and scroll detection. */
@@ -210,6 +214,15 @@ function textSpecs(view: KeyView): TextSpec[] {
 	}
 
 	const valueWidth = gauge ? GAUGE_VALUE_WIDTH : MAX_TEXT_WIDTH;
+	// A changed value is tinted for one frame, then returns to the normal palette.
+	const valueFill =
+		view.direction === "up"
+			? TONE_ACCENTS.positive
+			: view.direction === "down"
+				? TONE_ACCENTS.negative
+				: view.tone === "muted"
+					? "#C3CAD6"
+					: "#F5F7FA";
 	specs.push({
 		x: 72,
 		y: layout.valueY,
@@ -217,7 +230,7 @@ function textSpecs(view: KeyView): TextSpec[] {
 		size: gauge
 			? fitFontSize(view.value, valueWidth, layout.valueSize, layout.valueMinimum)
 			: fitFontSize(view.value, MAX_TEXT_WIDTH, layout.valueSize, layout.valueMinimum),
-		fill: view.tone === "muted" ? "#C3CAD6" : "#F5F7FA",
+		fill: valueFill,
 		weight: 700,
 		anchor: "middle",
 		maxWidth: valueWidth,
@@ -272,17 +285,18 @@ function gaugePoint(angle: number): { x: number; y: number } {
  */
 function gaugeElement(view: KeyView, accent: string): string {
 	const gauge = view.gauge;
-	if (!gauge) return "";
-	const span = gauge.max - gauge.min;
-	const fraction = span > 0 ? Math.min(1, Math.max(0, (gauge.value - gauge.min) / span)) : 0.5;
 	const start = gaugePoint(GAUGE_START_ANGLE);
 	const end = gaugePoint(GAUGE_END_ANGLE + 360);
-	const sweep = GAUGE_SWEEP * fraction;
-	const progressEnd = gaugePoint(GAUGE_START_ANGLE + sweep);
 	const parts = [
 		`<path d="M ${round(start.x)} ${round(start.y)} A ${GAUGE_RADIUS} ${GAUGE_RADIUS} 0 1 1 ${round(end.x)} ${round(end.y)}" ` +
 			`fill="none" stroke="#303A49" stroke-width="${GAUGE_STROKE}" stroke-linecap="round"/>`,
 	];
+	// An empty ring still marks the style when no range could be resolved.
+	if (!gauge) return parts.join("");
+	const span = gauge.max - gauge.min;
+	const fraction = span > 0 ? Math.min(1, Math.max(0, (gauge.value - gauge.min) / span)) : 0.5;
+	const sweep = GAUGE_SWEEP * fraction;
+	const progressEnd = gaugePoint(GAUGE_START_ANGLE + sweep);
 	if (fraction > 0.002) {
 		const largeArc = sweep > 180 ? 1 : 0;
 		parts.push(

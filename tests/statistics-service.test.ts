@@ -294,6 +294,7 @@ describe("StatisticsService", () => {
 			profileName: "KingGeorge",
 			refreshInterval: 300,
 			accentColor: "rank",
+			animationMode: "full",
 		} as const;
 
 		it("validates both scopes and returns the profile", async () => {

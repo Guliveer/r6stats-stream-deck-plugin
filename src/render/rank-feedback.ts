@@ -1,4 +1,4 @@
-import type { NormalizedRankSettings } from "../settings/rank-settings";
+import type { NormalizedRankSettings, RankLineContent } from "../settings/rank-settings";
 import { resolveAccentColor } from "../settings/rank-settings";
 import type { InfobarLayoutOptions } from "./infobar-layout";
 import { infobarGeometry } from "./infobar-layout";
@@ -19,8 +19,6 @@ export interface RankFeedbackInput {
 	rank?: CurrentRank | null;
 	/** User-facing reason shown under the headline for errors and setup states. */
 	message?: string;
-	/** One last-match line, already formatted; only shown when the field is enabled. */
-	matchText?: string;
 	/** Plugin-wide accent (`rank` or a hex colour). */
 	pluginAccent?: string;
 }
@@ -31,27 +29,6 @@ export interface RankPresentation {
 	/** Layout used if the generated file cannot be written. */
 	fallbackLayout: string;
 	feedback: Record<string, unknown>;
-}
-
-function subtitleFor(input: RankFeedbackInput): string {
-	const { settings, rank } = input;
-	switch (input.state) {
-		case "loading":
-			return "";
-		case "setup":
-			return input.message ?? "Select a player";
-		case "error":
-			return input.message ?? "Check the plugin settings";
-		default: {
-			const parts: string[] = [];
-			if (settings.label) parts.push(settings.label);
-			if (settings.showRp && rank?.points !== null && rank?.points !== undefined) {
-				parts.push(`${formatCount(rank.points)} RP`);
-			}
-			if (parts.length === 0 && rank && !rank.slug) return "Place this season";
-			return parts.join(" · ");
-		}
-	}
 }
 
 function titleFor(input: RankFeedbackInput): string {
@@ -67,8 +44,63 @@ function titleFor(input: RankFeedbackInput): string {
 	}
 }
 
+/** Second line of a loading, setup or error state: the reason under the headline. */
+function messageFor(input: RankFeedbackInput): string {
+	switch (input.state) {
+		case "loading":
+			return "";
+		case "setup":
+			return input.message ?? "Select a player";
+		case "error":
+			return input.message ?? "Check the plugin settings";
+		default:
+			return "";
+	}
+}
+
+/** The `rp` line: optional prefix plus the rank points of the season. */
+function rpFor(input: RankFeedbackInput): string {
+	const { settings, rank } = input;
+	const parts: string[] = [];
+	if (settings.label) parts.push(settings.label);
+	if (rank?.points !== null && rank?.points !== undefined) {
+		parts.push(`${formatCount(rank.points)} RP`);
+	}
+	if (parts.length === 0 && rank && !rank.slug) return "Place this season";
+	return parts.join(" · ");
+}
+
+/** Text of one configured line; empty means the line is not painted at all. */
+function lineText(content: RankLineContent, input: RankFeedbackInput): string {
+	if (input.state !== "ready") return "";
+	switch (content) {
+		case "rank":
+			return input.rank?.display ?? "No Rank";
+		case "rp":
+			return rpFor(input);
+		default:
+			return "";
+	}
+}
+
 /**
- * Turns the current rank, the optional last-match line and the settings into the
+ * Lines to paint, top to bottom, with empty ones closed up: hiding the rank name
+ * moves the RP into the big first line. Setup, loading and error states keep
+ * their own headline and reason so the bar stays readable on a broken profile.
+ */
+function linesFor(input: RankFeedbackInput): string[] {
+	if (input.state !== "ready") {
+		return [titleFor(input), messageFor(input)].filter((line) => line.length > 0);
+	}
+	const lines = [input.settings.line1, input.settings.line2]
+		.map((content) => lineText(content, input))
+		.filter((line) => line.length > 0);
+	// Hiding every line would leave a blank bar; the rank name is the useful default.
+	return lines.length > 0 ? lines : [input.rank?.display ?? "No Rank"];
+}
+
+/**
+ * Turns the current rank and the settings into the
  * layout options and feedback payload the Neo info bar renders. Pure: the layout
  * file itself is written by the action.
  */
@@ -82,16 +114,14 @@ export function buildRankPresentation(input: RankFeedbackInput): RankPresentatio
 			? FALLBACK_RANK_ICON
 			: (rankIconRelativePath(rank?.slug, "new") ?? FALLBACK_RANK_ICON);
 
-	const subtitle = subtitleFor(input);
-	const matchText = settings.matchEnabled ? (input.matchText ?? "—") : "";
+	const lines = linesFor(input);
 
 	const layout: InfobarLayoutOptions = {
 		showIcon: settings.showIcon,
 		// Stream Deck ignores the per-update alignment on the Neo info bar, so the
 		// alignment is baked into the generated layout instead.
 		align: settings.align,
-		hasSubtitle: subtitle.length > 0,
-		hasMatch: settings.matchEnabled,
+		hasSubtitle: lines.length >= 2,
 		titleOffsetX: settings.titleOffsetX,
 		titleOffsetY: settings.titleOffsetY,
 	};
@@ -111,7 +141,7 @@ export function buildRankPresentation(input: RankFeedbackInput): RankPresentatio
 			value: 100,
 		},
 		title: {
-			value: titleFor(input),
+			value: lines[0] ?? "",
 			color: settings.textColor,
 			alignment: settings.align,
 			font: { size: geometry.title.fontSize, weight: 700 },
@@ -120,20 +150,11 @@ export function buildRankPresentation(input: RankFeedbackInput): RankPresentatio
 
 	if (geometry.subtitle) {
 		feedback.subtitle = {
-			value: subtitle,
+			value: lines[1] ?? "",
 			color: settings.textColor,
 			alignment: settings.align,
 			font: { size: geometry.subtitle.fontSize, weight: 500 },
 			opacity: 0.7,
-		};
-	}
-
-	if (geometry.match) {
-		feedback.match = {
-			value: matchText,
-			color: accent,
-			alignment: settings.align,
-			font: { size: geometry.match.fontSize, weight: 600 },
 		};
 	}
 

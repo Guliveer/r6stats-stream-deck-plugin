@@ -14,6 +14,7 @@
 		profiles: document.getElementById("profiles"),
 		profileState: document.getElementById("profileState"),
 		defaultRefresh: document.getElementById("defaultRefresh"),
+		animationMode: document.getElementById("animationMode"),
 		saveSettings: document.getElementById("saveSettings"),
 		validate: document.getElementById("validate"),
 		status: document.getElementById("status"),
@@ -92,6 +93,7 @@
 	function applyContext(context) {
 		renderPlatforms(context.platforms || [], context.platform || "pc");
 		elements.defaultRefresh.value = String(context.refreshInterval || 300);
+		elements.animationMode.value = ["subtle", "off"].includes(context.animationMode) ? context.animationMode : "full";
 		pendingProfile = context.profileId
 			? { id: context.profileId, username: context.profileName || context.profileId }
 			: null;
@@ -194,6 +196,7 @@
 		const patch = {
 			platform: elements.platform.value || "pc",
 			refreshInterval: refresh,
+			animationMode: elements.animationMode.value,
 		};
 		if (pendingProfile) {
 			patch.profileId = pendingProfile.id;

@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 
 /**
  * The info bar layout is generated from the user's settings instead of shipping a
- * file per combination: that is what makes moving the rank name, growing it when
- * RP is hidden and adding the last-match line possible at all. Stream Deck only
+ * file per combination: that is what makes moving the rank name and growing it
+ * when RP is hidden possible at all. Stream Deck only
  * accepts a layout path (not an inline layout), so the generated file is written
  * once per distinct layout into `layouts/dynamic/`.
  */
@@ -21,7 +21,6 @@ export interface InfobarLayoutOptions {
 	/** Alignment written into the generated text items, one layout per value. */
 	align: InfobarAlign;
 	hasSubtitle: boolean;
-	hasMatch: boolean;
 	/** Pixels the text block is shifted; clamped so it cannot leave the bar. */
 	titleOffsetX: number;
 	titleOffsetY: number;
@@ -38,7 +37,6 @@ export interface InfobarGeometry {
 	width: number;
 	title: InfobarRow;
 	subtitle?: InfobarRow;
-	match?: InfobarRow;
 }
 
 const ICON_RECT = { x: 8, y: 8, size: 34 } as const;
@@ -57,21 +55,11 @@ function finite(value: unknown, fallback = 0): number {
 function rows(options: Omit<InfobarLayoutOptions, "titleOffsetX" | "titleOffsetY">): {
 	title: InfobarRow;
 	subtitle?: InfobarRow;
-	match?: InfobarRow;
 } {
-	if (options.hasSubtitle && options.hasMatch) {
+	if (options.hasSubtitle) {
 		return {
-			title: { y: 0, height: 22, fontSize: 20 },
-			subtitle: { y: 22, height: 12, fontSize: 11 },
-			match: { y: 34, height: 12, fontSize: 11 },
-		};
-	}
-	if (options.hasSubtitle || options.hasMatch) {
-		return {
-			title: { y: 1, height: 26, fontSize: 22 },
-			...(options.hasSubtitle
-				? { subtitle: { y: 28, height: 14, fontSize: 12 } }
-				: { match: { y: 28, height: 14, fontSize: 11 } }),
+			title: { y: 1, height: 26, fontSize: 21 },
+			subtitle: { y: 27, height: 18, fontSize: 15 },
 		};
 	}
 	// Only the rank name: it takes the whole bar and grows.
@@ -87,9 +75,7 @@ export function infobarGeometry(options: InfobarLayoutOptions): InfobarGeometry 
 	const computed = rows(options);
 
 	// Keep the whole text block inside the bar when it is shifted vertically.
-	const bottoms = [computed.title, computed.subtitle, computed.match].filter(
-		(row): row is InfobarRow => row !== undefined,
-	);
+	const bottoms = [computed.title, computed.subtitle].filter((row): row is InfobarRow => row !== undefined);
 	const lowestBottom = Math.max(...bottoms.map((row) => row.y + row.height));
 	const offsetY = clamp(finite(options.titleOffsetY), -computed.title.y, INFOBAR_HEIGHT - 1 - lowestBottom);
 	const shift = (row: InfobarRow): InfobarRow => ({ ...row, y: row.y + offsetY });
@@ -99,7 +85,6 @@ export function infobarGeometry(options: InfobarLayoutOptions): InfobarGeometry 
 		width,
 		title: shift(computed.title),
 		...(computed.subtitle ? { subtitle: shift(computed.subtitle) } : {}),
-		...(computed.match ? { match: shift(computed.match) } : {}),
 	};
 }
 
@@ -109,7 +94,6 @@ export function infobarLayoutId(options: InfobarLayoutOptions): string {
 		options.align,
 		options.showIcon ? "icon" : "noicon",
 		options.hasSubtitle ? "sub" : "nosub",
-		options.hasMatch ? "match" : "nomatch",
 		Math.round(finite(options.titleOffsetX)),
 		Math.round(finite(options.titleOffsetY)),
 	].join("-");
@@ -179,13 +163,6 @@ export function buildInfobarLayout(options: InfobarLayoutOptions) {
 	items.push(text("title", geometry.title));
 	if (geometry.subtitle)
 		items.push(text("subtitle", geometry.subtitle, { font: { size: geometry.subtitle.fontSize, weight: 500 } }));
-	if (geometry.match) {
-		items.push(
-			text("match", geometry.match, {
-				font: { size: geometry.match.fontSize, weight: 600 },
-			}),
-		);
-	}
 
 	return {
 		id: infobarLayoutId(options),

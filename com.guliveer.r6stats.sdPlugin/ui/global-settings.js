@@ -15,6 +15,7 @@
 			accentMode: U.el("globalAccentMode"),
 			accentColor: U.el("globalAccentColor"),
 			resetAccent: U.el("resetGlobalAccent"),
+			animationMode: U.el("animationMode"),
 			defaultRefresh: U.el("defaultRefresh"),
 			saveSettings: U.el("saveSettings"),
 			validate: U.el("validate"),
@@ -45,6 +46,7 @@
 			view.accentMode.value = custom ? "custom" : "rank";
 			view.accentColor.value = custom ? context.accentColor : DEFAULTS.accentColor;
 			view.accentColor.disabled = !custom;
+			view.animationMode.value = ["subtle", "off"].includes(context.animationMode) ? context.animationMode : "full";
 		}
 
 		async function search() {
@@ -112,6 +114,7 @@
 			const patch = {
 				platform: view.platform.value || "pc",
 				refreshInterval: refresh,
+				animationMode: view.animationMode.value,
 			};
 			if (pendingProfile) {
 				patch.profileId = pendingProfile.id;

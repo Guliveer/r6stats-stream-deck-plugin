@@ -12,7 +12,7 @@ import {
 	toSafeGlobalSettings,
 	validateGlobalSettings,
 } from "../src/settings/normalize";
-import { DEFAULT_KEY_SETTINGS } from "../src/settings/types";
+import { DEFAULT_KEY_SETTINGS, METRIC_IDS } from "../src/settings/types";
 
 describe("normalizeKeySettings", () => {
 	it("applies documented defaults", () => {
@@ -26,6 +26,7 @@ describe("normalizeKeySettings", () => {
 			backgroundColor: "",
 			pressCycle: false,
 			cycleFields: [],
+			metricOrder: [...METRIC_IDS],
 			gaugeRange: "week",
 			gaugeMin: null,
 			gaugeMax: null,
@@ -54,6 +55,7 @@ describe("normalizeKeySettings", () => {
 			backgroundColor: "",
 			pressCycle: false,
 			cycleFields: [],
+			metricOrder: [...METRIC_IDS],
 			gaugeRange: "week",
 			gaugeMin: null,
 			gaugeMax: null,
@@ -89,6 +91,13 @@ describe("normalizeKeySettings", () => {
 	it("accepts checkbox strings for pressCycle", () => {
 		expect(normalizeKeySettings({ pressCycle: "true" } as never).pressCycle).toBe(true);
 		expect(normalizeKeySettings({ pressCycle: "false" } as never).pressCycle).toBe(false);
+	});
+
+	it("keeps the statistic order and appends the statistics it misses", () => {
+		const normalized = normalizeKeySettings({ metricOrder: ["kills", "kd", "kills", "nope"] as never });
+		expect(normalized.metricOrder.slice(0, 2)).toEqual(["kills", "kd"]);
+		expect(new Set(normalized.metricOrder)).toEqual(new Set(METRIC_IDS));
+		expect(normalized.metricOrder).toHaveLength(METRIC_IDS.length);
 	});
 
 	it("replaces unknown values with defaults", () => {
@@ -194,6 +203,13 @@ describe("normalizeGlobalSettings", () => {
 		expect(globals.platform).toBe("pc");
 		expect(globals.refreshInterval).toBe(300);
 		expect(globals.profileId).toBeUndefined();
+		expect(globals.animationMode).toBe("full");
+	});
+
+	it("keeps a valid animation mode and falls back on unknown ones", () => {
+		expect(normalizeGlobalSettings({ animationMode: "off" }).animationMode).toBe("off");
+		expect(normalizeGlobalSettings({ animationMode: "subtle" }).animationMode).toBe("subtle");
+		expect(normalizeGlobalSettings({ animationMode: "cinematic" as never }).animationMode).toBe("full");
 	});
 
 	it("drops the removed API key and time zone settings", () => {

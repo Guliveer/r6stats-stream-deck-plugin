@@ -2,6 +2,7 @@ import { normalizeCycleFields } from "./cycle-settings";
 import {
 	DEFAULT_GLOBAL_SETTINGS,
 	DEFAULT_KEY_SETTINGS,
+	DEFAULT_ANIMATION_MODE,
 	DEFAULT_REFRESH_SECONDS,
 	DISPLAY_STYLES,
 	GAUGE_RANGES,
@@ -10,6 +11,7 @@ import {
 	MIN_REFRESH_SECONDS,
 	PERIOD_IDS,
 	PLAYLIST_FILTERS,
+	isAnimationMode,
 	type DisplayStyle,
 	type EffectiveTarget,
 	type GlobalSettings,
@@ -107,6 +109,20 @@ export function isMetricId(value: unknown): value is MetricId {
 	return typeof value === "string" && (METRIC_IDS as readonly string[]).includes(value);
 }
 
+/**
+ * Ordered statistic list the "next statistic" press walks through. Unknown and
+ * duplicate entries are dropped, and any statistic the user never moved follows
+ * in the documented order, so the cycle always reaches every statistic.
+ */
+export function normalizeMetricOrder(value: unknown): MetricId[] {
+	const seen = new Set<MetricId>();
+	if (Array.isArray(value)) {
+		for (const entry of value) if (isMetricId(entry)) seen.add(entry);
+	}
+	for (const metric of METRIC_IDS) seen.add(metric);
+	return [...seen];
+}
+
 export function isPeriodId(value: unknown): value is PeriodId {
 	return typeof value === "string" && (PERIOD_IDS as readonly string[]).includes(value);
 }
@@ -148,6 +164,7 @@ export function normalizeKeySettings(settings: KeySettings | undefined): Normali
 		backgroundColor: normalizeHexColor(raw.backgroundColor),
 		pressCycle: asBoolean(raw.pressCycle, DEFAULT_KEY_SETTINGS.pressCycle),
 		cycleFields: normalizeCycleFields(raw.cycleFields),
+		metricOrder: normalizeMetricOrder(raw.metricOrder),
 		gaugeRange: pick(raw.gaugeRange, GAUGE_RANGES, DEFAULT_KEY_SETTINGS.gaugeRange),
 		gaugeMin: optionalNumber(raw.gaugeMin),
 		gaugeMax: optionalNumber(raw.gaugeMax),
@@ -164,6 +181,7 @@ export function normalizeGlobalSettings(settings: GlobalSettings | undefined): N
 		profileName: trimToUndefined(raw.profileName),
 		refreshInterval: clampRefreshSeconds(raw.refreshInterval, DEFAULT_REFRESH_SECONDS),
 		accentColor: normalizeAccentColor(raw.accentColor),
+		animationMode: isAnimationMode(raw.animationMode) ? raw.animationMode : DEFAULT_ANIMATION_MODE,
 	};
 }
 
@@ -175,6 +193,7 @@ export function toSafeGlobalSettings(settings: NormalizedGlobalSettings) {
 		profileName: settings.profileName,
 		refreshInterval: settings.refreshInterval,
 		accentColor: settings.accentColor,
+		animationMode: settings.animationMode,
 	};
 }
 

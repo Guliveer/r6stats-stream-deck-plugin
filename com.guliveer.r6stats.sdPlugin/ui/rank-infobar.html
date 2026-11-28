@@ -58,11 +58,26 @@
 					<input id="showIcon" type="checkbox" />
 					<span>Show rank icon</span>
 				</label>
-				<label class="pi-check">
-					<input id="showRp" type="checkbox" />
-					<span>Show RP</span>
-				</label>
-				<p class="pi-note">With RP hidden the rank name grows and fills the bar.</p>
+				<p class="pi-note">Without an RP line the rank name grows and fills the bar.</p>
+
+				<sdpi-item label="Top line">
+					<select id="line1" class="pi-input">
+						<option value="rank">Rank name</option>
+						<option value="rp">RP</option>
+						<option value="none">Hidden</option>
+					</select>
+				</sdpi-item>
+				<sdpi-item label="Second line">
+					<select id="line2" class="pi-input">
+						<option value="rank">Rank name</option>
+						<option value="rp">RP</option>
+						<option value="none">Hidden</option>
+					</select>
+				</sdpi-item>
+				<p class="pi-note">
+					Each line can show the rank name, the RP or nothing. Put RP on the top line and the rank name below for
+					example. A hidden line closes up, so the remaining text is painted larger.
+				</p>
 
 				<sdpi-item label="Alignment">
 					<select id="align" class="pi-input">
@@ -100,40 +115,6 @@
 				<p class="pi-note">
 					Layouts are 232 × 50 px and display only: the info bar cannot be pressed. Changes are saved automatically.
 				</p>
-			</section>
-
-			<section class="pi-section">
-				<h2 class="pi-heading">Last match (second field)</h2>
-
-				<label class="pi-check">
-					<input id="matchEnabled" type="checkbox" />
-					<span>Show statistics of the last match</span>
-				</label>
-
-				<div id="matchOptions" hidden>
-					<sdpi-item label="Playlist">
-						<select id="matchPlaylist" class="pi-input">
-							<option value="all">All playlists</option>
-							<option value="ranked">Ranked</option>
-							<option value="quick-match">Quick match</option>
-							<option value="unranked">Unranked</option>
-						</select>
-					</sdpi-item>
-
-					<p class="pi-note">Fields to show. With several selected they are joined on one line.</p>
-					<div id="matchFields" class="pi-checkbox-list"></div>
-
-					<label class="pi-check">
-						<input id="matchCycle" type="checkbox" />
-						<span>Auto-cycle the selected fields</span>
-					</label>
-					<div class="pi-fields" id="matchCycleSecondsField" hidden>
-						<label class="pi-field">
-							<span>Cycle every (seconds)</span>
-							<input id="matchCycleSeconds" type="number" class="pi-input" min="3" max="60" step="1" />
-						</label>
-					</div>
-				</div>
 			</section>
 
 			<section class="pi-section">
@@ -205,6 +186,15 @@
 						<button id="resetGlobalAccent" class="pi-button pi-button--secondary" type="button">Default</button>
 					</label>
 				</div>
+
+				<sdpi-item label="Animation">
+					<select id="animationMode" class="pi-input">
+						<option value="full">Full motion</option>
+						<option value="subtle">Subtle motion</option>
+						<option value="off">Off</option>
+					</select>
+				</sdpi-item>
+				<p class="pi-note">Motion on the statistic and last-match keys; the info bar is static.</p>
 
 				<sdpi-item label="Default refresh">
 					<input id="defaultRefresh" type="number" class="pi-input" min="60" max="3600" step="30" placeholder="300" />

@@ -130,7 +130,7 @@ describe("buildKeyView", () => {
 		["unauthorized", "ACCESS", "DENIED", "error"],
 		["missing_scope", "ACCESS", "LIMITED", "error"],
 		["not_found", "PROFILE", "NOT FOUND", "error"],
-		["network", "OFFLINE", "NO CONNECTION", "error"],
+		["network", "NETWORK", "OFFLINE", "error"],
 		["timeout", "TIMEOUT", "STATS.CC", "error"],
 		["server", "STATS.CC", "ERROR", "error"],
 		["invalid_response", "BAD DATA", "RESPONSE", "error"],
@@ -237,7 +237,7 @@ describe("buildKeySvg", () => {
 		expect(view.gauge).toEqual({ value: 3, min: 0, max: 2 });
 	});
 
-	it("draws no gauge for statistics that are not a single number", () => {
+	it("draws a gauge for every numeric statistic", () => {
 		const view = buildKeyView(
 			viewInput({
 				settings: settings({ metric: "kills", displayStyle: "gauge" }),
@@ -245,7 +245,39 @@ describe("buildKeySvg", () => {
 				bounds: { min: 10, max: 300 },
 			}),
 		);
+		expect(view.gauge).toEqual({ value: 248, min: 10, max: 300 });
+		expect(buildKeySvg(view)).toContain("A 40 40 0 1 1");
+	});
+
+	it("draws no gauge for a wins/losses record", () => {
+		const view = buildKeyView(
+			viewInput({
+				settings: settings({ metric: "wl", displayStyle: "gauge" }),
+				metricResult: { ok: true, value: { kind: "record", wins: 12, losses: 8 } },
+				bounds: { min: 10, max: 300 },
+			}),
+		);
 		expect(view.gauge).toBeUndefined();
+	});
+
+	it("keeps the ring visible when no range can be resolved", () => {
+		// A gauge without ends used to fall back to the label layout, so pressing
+		// through the display styles looked like it repeated a step.
+		const view = buildKeyView(
+			viewInput({
+				settings: settings({ metric: "kd", displayStyle: "gauge", gaugeRange: "week" }),
+				bounds: null,
+			}),
+		);
+		expect(view.gauge).toBeUndefined();
+		expect(view.rangeMissing).toBe(true);
+		expect(view.caption).toBe("NO RANGE");
+		const svg = buildKeySvg(view);
+		expect(svg).toContain("A 40 40 0 1 1");
+		expect(svg).toContain(">NO RANGE<");
+		// The gauge layout keeps the small label and the ring's value size, so the
+		// style never looks like the label layout.
+		expect(svg).toContain('font-size="23"');
 	});
 
 	it("draws a centred gauge when a range has equal ends", () => {
