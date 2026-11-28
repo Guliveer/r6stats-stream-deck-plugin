@@ -13,7 +13,7 @@
 		"watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.guliveer.r6stats\"",
 		"link": "streamdeck link com.guliveer.r6stats.sdPlugin",
 		"validate": "streamdeck validate com.guliveer.r6stats.sdPlugin",
-		"pack": "streamdeck pack com.guliveer.r6stats.sdPlugin --force --output dist",
+		"pack": "node scripts/pack.mjs",
 		"icons": "node scripts/generate-icons.mjs",
 		"typecheck": "tsc --noEmit",
 		"lint": "eslint .",

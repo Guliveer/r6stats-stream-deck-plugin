@@ -43,7 +43,7 @@ jobs:
         run: npx streamdeck validate com.guliveer.r6stats.sdPlugin --no-update-check
 
       - name: Package plugin
-        run: npx streamdeck pack com.guliveer.r6stats.sdPlugin --force --no-update-check --output dist
+        run: npm run pack
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
