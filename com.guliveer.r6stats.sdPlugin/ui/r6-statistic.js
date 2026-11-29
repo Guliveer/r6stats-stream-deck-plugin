@@ -176,7 +176,7 @@
 
 	function applyBackground(value) {
 		const custom = typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
-		elements.backgroundColor.value = custom ? value : "#1a1f27";
+		elements.backgroundColor.value = custom ? value : "#232324";
 		elements.backgroundState.textContent = custom ? "Custom background." : "Default dark background.";
 	}
 
@@ -488,7 +488,7 @@
 	const mode = document.getElementById("globalAccentMode");
 	const color = document.getElementById("globalAccentColor");
 	const reset = document.getElementById("resetGlobalAccent");
-	const DEFAULTS = "#e4b33f";
+	const DEFAULTS = "#d9ba87";
 
 	function apply(value) {
 		const custom = typeof value === "string" && value !== "rank" && /^#[0-9a-f]{6}$/i.test(value);

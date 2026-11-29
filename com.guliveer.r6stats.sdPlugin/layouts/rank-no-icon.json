@@ -10,9 +10,9 @@
 			"subtype": 0,
 			"border_w": 0,
 			"value": 100,
-			"bar_bg_c": "#10141B",
-			"bar_fill_c": "#10141B",
-			"bar_border_c": "#10141B"
+			"bar_bg_c": "#19191A",
+			"bar_fill_c": "#19191A",
+			"bar_border_c": "#19191A"
 		},
 		{
 			"key": "accent",
@@ -32,7 +32,7 @@
 			"rect": [16, 2, 206, 27],
 			"zOrder": 1,
 			"alignment": "left",
-			"color": "#F5F7FA",
+			"color": "#FFFFFF",
 			"font": { "size": 22, "weight": 700 },
 			"text-overflow": "ellipsis",
 			"value": ""
@@ -43,7 +43,7 @@
 			"rect": [16, 29, 206, 17],
 			"zOrder": 1,
 			"alignment": "left",
-			"color": "#F5F7FA",
+			"color": "#FFFFFF",
 			"font": { "size": 12, "weight": 500 },
 			"text-overflow": "ellipsis",
 			"value": ""

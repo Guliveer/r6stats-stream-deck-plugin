@@ -6,9 +6,9 @@
 	const U = window.PiUtils;
 
 	const DEFAULTS = {
-		backgroundColor: "#10141b",
-		textColor: "#f5f7fa",
-		accentColor: "#e4b33f",
+		backgroundColor: "#19191a",
+		textColor: "#ffffff",
+		accentColor: "#d9ba87",
 		accentMode: "plugin",
 		line1: "rank",
 		line2: "rp",

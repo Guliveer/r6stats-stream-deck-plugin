@@ -36,7 +36,7 @@
 		playlist: "all",
 		cycleSeconds: 6,
 		autoCycle: false,
-		backgroundColor: "#1a1f27",
+		backgroundColor: "#232324",
 		onPress: "refresh",
 		displayStyle: "label-value",
 		gaugeRange: "week",

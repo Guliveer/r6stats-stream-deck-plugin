@@ -7,16 +7,31 @@ import type { KeyTone, KeyView } from "./view";
  */
 export const KEY_SIZE = 144;
 
+/**
+ * Key palette, taken from DESIGN.md: near-black surfaces, thin borders, white text
+ * and gold as the single accent. Up/down feedback keeps a muted green and the
+ * system error red so direction stays readable without competing with the gold.
+ */
+export const KEY_COLORS = {
+	backgroundTop: "#232324",
+	backgroundBottom: "#19191A",
+	border: "#374151",
+	text: "#FFFFFF",
+	textMuted: "#BFBFBF",
+	caption: "#A3A3A5",
+	gaugeTrack: "#2F2F31",
+} as const;
+
 const TONE_ACCENTS: Record<KeyTone, string> = {
-	default: "#C9A227",
-	positive: "#3DDC97",
-	negative: "#FF6B6B",
-	muted: "#5C6675",
-	warning: "#F2B33D",
-	error: "#FF5C5C",
+	default: "#D9BA87",
+	positive: "#A9CBA6",
+	negative: "#D95C5C",
+	muted: "#8A8A8C",
+	warning: "#D9BA87",
+	error: "#D95C5C",
 };
 
-const FONT_STACK = "'Segoe UI', 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif";
+const FONT_STACK = "Roboto, 'Segoe UI', 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif";
 
 /** Rough advance width of the font stack, used to fit text without measuring. */
 const CHAR_WIDTH_RATIO = 0.6;
@@ -192,7 +207,7 @@ function textSpecs(view: KeyView): TextSpec[] {
 			y: layout.labelY ?? 44,
 			text: view.label,
 			size: fitFontSize(view.label, labelWidth, layout.labelSize, 11),
-			fill: "#A8B3C4",
+			fill: KEY_COLORS.textMuted,
 			weight: 700,
 			anchor: "start",
 			letterSpacing: 0.5,
@@ -204,7 +219,7 @@ function textSpecs(view: KeyView): TextSpec[] {
 				y: layout.labelY ?? 34,
 				text: view.period,
 				size: fitFontSize(view.period, 44, layout.labelSize, 11),
-				fill: "#8B96A6",
+				fill: KEY_COLORS.caption,
 				weight: 600,
 				anchor: "end",
 				letterSpacing: 0.4,
@@ -221,8 +236,8 @@ function textSpecs(view: KeyView): TextSpec[] {
 			: view.direction === "down"
 				? TONE_ACCENTS.negative
 				: view.tone === "muted"
-					? "#C3CAD6"
-					: "#F5F7FA";
+					? KEY_COLORS.textMuted
+					: KEY_COLORS.text;
 	specs.push({
 		x: 72,
 		y: layout.valueY,
@@ -242,7 +257,7 @@ function textSpecs(view: KeyView): TextSpec[] {
 			y: layout.captionY,
 			text: view.caption,
 			size: fitFontSize(view.caption, MAX_TEXT_WIDTH, layout.captionSize, layout.captionSize - 2),
-			fill: "#97A2B3",
+			fill: KEY_COLORS.caption,
 			weight: 600,
 			anchor: "middle",
 			letterSpacing: 0.2,
@@ -289,7 +304,7 @@ function gaugeElement(view: KeyView, accent: string): string {
 	const end = gaugePoint(GAUGE_END_ANGLE + 360);
 	const parts = [
 		`<path d="M ${round(start.x)} ${round(start.y)} A ${GAUGE_RADIUS} ${GAUGE_RADIUS} 0 1 1 ${round(end.x)} ${round(end.y)}" ` +
-			`fill="none" stroke="#303A49" stroke-width="${GAUGE_STROKE}" stroke-linecap="round"/>`,
+			`fill="none" stroke="${KEY_COLORS.gaugeTrack}" stroke-width="${GAUGE_STROKE}" stroke-linecap="round"/>`,
 	];
 	// An empty ring still marks the style when no range could be resolved.
 	if (!gauge) return parts.join("");
@@ -308,9 +323,9 @@ function gaugeElement(view: KeyView, accent: string): string {
 	const boundInset = GAUGE_RADIUS * Math.SQRT1_2;
 	parts.push(
 		`<text x="${round(GAUGE_CENTER_X - boundInset)}" y="${boundY}" text-anchor="middle" font-family="${FONT_STACK}" ` +
-			`font-size="13" font-weight="600" fill="#8B96A6">${escapeXml(formatGaugeBound(gauge.min))}</text>`,
+			`font-size="13" font-weight="600" fill="${KEY_COLORS.textMuted}">${escapeXml(formatGaugeBound(gauge.min))}</text>`,
 		`<text x="${round(GAUGE_CENTER_X + boundInset)}" y="${boundY}" text-anchor="middle" font-family="${FONT_STACK}" ` +
-			`font-size="13" font-weight="600" fill="#8B96A6">${escapeXml(formatGaugeBound(gauge.max))}</text>`,
+			`font-size="13" font-weight="600" fill="${KEY_COLORS.textMuted}">${escapeXml(formatGaugeBound(gauge.max))}</text>`,
 	);
 	return parts.join("");
 }
@@ -327,20 +342,20 @@ export function buildKeySvg(view: KeyView, options: ScrollOptions = {}): string 
 		'<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">',
 		"<defs>",
 		'<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">',
-		'<stop offset="0" stop-color="#1A1F27"/>',
-		'<stop offset="1" stop-color="#0B0E13"/>',
+		`<stop offset="0" stop-color="${KEY_COLORS.backgroundTop}"/>`,
+		`<stop offset="1" stop-color="${KEY_COLORS.backgroundBottom}"/>`,
 		"</linearGradient>",
 		"</defs>",
 	];
 
 	// A custom background replaces the gradient; the border stays for definition.
 	if (view.backgroundColor) {
-		parts.push(`<rect width="144" height="144" rx="18" fill="${escapeXml(view.backgroundColor)}"/>`);
+		parts.push(`<rect width="144" height="144" rx="12" fill="${escapeXml(view.backgroundColor)}"/>`);
 	} else {
-		parts.push('<rect width="144" height="144" rx="18" fill="url(#bg)"/>');
+		parts.push('<rect width="144" height="144" rx="12" fill="url(#bg)"/>');
 	}
 	parts.push(
-		'<rect x="0.75" y="0.75" width="142.5" height="142.5" rx="17.25" fill="none" stroke="#252C37" stroke-width="1.5"/>',
+		`<rect x="0.75" y="0.75" width="142.5" height="142.5" rx="11.25" fill="none" stroke="${KEY_COLORS.border}" stroke-width="1.5"/>`,
 	);
 
 	// The gauge already carries the accent on its arc; a second bar would clutter it.

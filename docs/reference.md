@@ -131,8 +131,8 @@ account settings (platform, player, accent, default refresh) and adds:
 
 | Setting             | Values                                                   | Default        |
 | ------------------- | -------------------------------------------------------- | -------------- |
-| **Background**      | Any colour                                               | `#10141B`      |
-| **Text colour**     | Any colour, used for the rank name and the line below it | `#F5F7FA`      |
+| **Background**      | Any colour                                               | `#19191A`      |
+| **Text colour**     | Any colour, used for the rank name and the line below it | `#FFFFFF`      |
 | **Accent**          | Rank tier colour (Copper…Champion) or a custom colour    | Tier colour    |
 | **Prefix**          | Optional label shown before the rank points, e.g. `RANK` | Empty          |
 | **Show rank icon**  | On / off; the text expands when the icon is hidden       | On             |
@@ -262,6 +262,30 @@ States: `R6 STATS / SET UP`, loading (`…`), `— / No matches`, `N/A / Not ran
 `PROFILE / NOT FOUND`, `RATE LIMIT / WAIT 30S`, `OFFLINE / NO CONNECTION`, `TIMEOUT / STATS.CC`,
 `STATS.CC / ERROR`, `BAD DATA / RESPONSE`). Overlong text shrinks to a minimum size and then scrolls
 inside its area, so it cannot overflow the key.
+
+## Design language
+
+The interface follows [DESIGN.md](../DESIGN.md) (Stats CC Dark): near-black surfaces, thin borders
+instead of shadows, white and muted-grey text, and gold (`#D9BA87`) reserved for the primary action,
+the accent indicator and emphasis. Typography is Roboto with a system fallback, compact 12–13 px body
+text in the inspector and display type on the keys, with tracked uppercase labels for section headers.
+
+| Token          | Value     | Where                                                                     |
+| -------------- | --------- | ------------------------------------------------------------------------- |
+| `neutral`      | `#19191A` | Key and inspector background, info bar background                         |
+| `surface`      | `#232324` | Inspector cards, inputs, key gradient top                                 |
+| `surface-elev` | `#2F2F31` | Buttons, gauge track                                                      |
+| `border`       | `#374151` | Card outlines, key border, input outlines                                 |
+| `on-surface`   | `#FFFFFF` | Values, primary text                                                      |
+| `muted`        | `#BFBFBF` | Labels, captions, secondary copy                                          |
+| `primary`      | `#D9BA87` | Primary button, accent indicator, default key accent, info bar accent bar |
+| `error`        | `#D95C5C` | Failed refreshes, invalid values, loss streak                             |
+
+Success feedback uses a muted green (`#A9CBA6`) rather than a saturated hue, so value direction stays
+readable without competing with the gold. Radii follow the system: 6 px for controls, 8 px for cards,
+12 px for the key artwork. Motion is one curve and three durations (120/180/260 ms): hover and focus
+fades, a short reveal when a setting opens its section, a 4 px card entrance, and a pressed-state nudge.
+Everything honours `prefers-reduced-motion` and no motion is required to read a value.
 
 ## Stats.CC API notes
 

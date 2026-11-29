@@ -369,7 +369,8 @@ describe("buildKeySvg", () => {
 				}),
 			),
 		);
-		expect(svg).toContain("#3DDC97");
+		// Positive feedback is the muted green from the design palette, not a bright hue.
+		expect(svg).toContain("#A9CBA6");
 	});
 
 	it("renders identically for identical views, so unchanged keys are not repainted", () => {

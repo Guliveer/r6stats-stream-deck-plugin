@@ -62,10 +62,10 @@ export interface NormalizedRankSettings extends PlayerOverride {
 }
 
 export const DEFAULT_RANK_SETTINGS: NormalizedRankSettings = {
-	backgroundColor: "#10141B",
-	textColor: "#F5F7FA",
+	backgroundColor: "#19191A",
+	textColor: "#FFFFFF",
 	accentMode: "plugin",
-	accentColor: "#E4B33F",
+	accentColor: "#D9BA87",
 	label: "",
 	showIcon: true,
 	line1: "rank",

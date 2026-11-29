@@ -1,19 +1,70 @@
-/* Matches the Stream Deck property inspector palette so the panels feel native. */
+/*
+ * Stats CC Dark — the property inspector side of the DESIGN.md design system.
+ *
+ * Flat dark surfaces, gold reserved for the primary action and emphasis, 6px
+ * controls, 8px cards and motion short enough to read as feedback rather than
+ * decoration. Nothing here reaches the network, so Roboto falls back to the
+ * system UI font when it is not installed.
+ */
 :root {
 	color-scheme: dark;
-	--pi-bg: #2d2d2d;
-	--pi-panel: #252525;
-	--pi-border: #3a3a3a;
-	--pi-input: #333333;
-	--pi-input-border: #4a4a4a;
-	--pi-text: #e0e0e0;
-	--pi-muted: #a3a3a3;
-	--pi-accent: #4c9aff;
-	--pi-ok: #5cc27b;
-	--pi-warn: #e2b341;
-	--pi-error: #e35d5d;
-	--pi-radius: 8px;
-	--pi-control: 30px;
+
+	/* Palette (DESIGN.md → colors) */
+	--sc-primary: #d9ba87;
+	--sc-primary-strong: #c7a96d;
+	--sc-secondary: #232324;
+	--sc-tertiary: #2b2b2c;
+	--sc-neutral: #19191a;
+	--sc-surface: #232324;
+	--sc-surface-elevated: #2f2f31;
+	--sc-on-surface: #ffffff;
+	--sc-on-surface-muted: #bfbfbf;
+	--sc-border: #374151;
+	--sc-border-soft: #282829;
+	--sc-overlay: #00000080;
+	--sc-error: #d95c5c;
+
+	/* Semantic tones; success stays muted so it never competes with the gold. */
+	--sc-ok: #a9cba6;
+	--sc-warn: #d9ba87;
+
+	/* Shape (DESIGN.md → rounded) */
+	--sc-radius-sm: 4px;
+	--sc-radius-md: 6px;
+	--sc-radius-lg: 8px;
+	--sc-radius-full: 9999px;
+
+	/* Spacing (DESIGN.md → spacing) */
+	--sc-space-xs: 8px;
+	--sc-space-sm: 16px;
+	--sc-space-md: 24px;
+
+	/* Type (DESIGN.md → typography) */
+	--sc-font: Roboto, "Segoe UI", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+	--sc-text-body: 12.5px;
+	--sc-text-label: 11px;
+	--sc-text-note: 11.5px;
+
+	/* Motion: one curve, three durations, shared by every control. */
+	--sc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--sc-fast: 120ms;
+	--sc-base: 180ms;
+	--sc-slow: 260ms;
+
+	/* Backwards-compatible names used by the inspector scripts and pages. */
+	--pi-bg: var(--sc-neutral);
+	--pi-panel: var(--sc-surface);
+	--pi-border: var(--sc-border);
+	--pi-input: var(--sc-secondary);
+	--pi-input-border: var(--sc-border);
+	--pi-text: var(--sc-on-surface);
+	--pi-muted: var(--sc-on-surface-muted);
+	--pi-accent: var(--sc-primary);
+	--pi-ok: var(--sc-ok);
+	--pi-warn: var(--sc-warn);
+	--pi-error: var(--sc-error);
+	--pi-radius: var(--sc-radius-lg);
+	--pi-control: 32px;
 }
 
 * {
@@ -24,76 +75,140 @@ html,
 body {
 	margin: 0;
 	padding: 0;
-	background: var(--pi-bg);
-	color: var(--pi-text);
-	font-family: "Segoe UI", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
-	font-size: 12px;
+	background: var(--sc-neutral);
+	color: var(--sc-on-surface);
+	font-family: var(--sc-font);
+	font-size: var(--sc-text-body);
+	line-height: 1.5;
 	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+::selection {
+	background: rgb(217 186 135 / 0.28);
+	color: var(--sc-on-surface);
 }
 
 [hidden] {
 	display: none !important;
 }
 
+/* Slim, quiet scrollbars: the panel is narrow and mostly chrome-free. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--sc-border) transparent;
+}
+
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+	background: var(--sc-border);
+	border: 3px solid var(--sc-neutral);
+	border-radius: var(--sc-radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: #4a5568;
+}
+
 .pi {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 12px 10px 20px;
+	padding: 12px 10px 24px;
 }
 
+/* Cards: flat surface, thin border, no shadow. */
 .pi-section {
-	background: var(--pi-panel);
-	border: 1px solid var(--pi-border);
-	border-radius: var(--pi-radius);
-	padding: 12px;
+	background: var(--sc-surface);
+	border: 1px solid var(--sc-border-soft);
+	border-radius: var(--sc-radius-lg);
+	padding: 14px;
+	animation: sc-section-in var(--sc-slow) var(--sc-ease) both;
 }
 
+.pi-section:nth-child(2) {
+	animation-delay: 40ms;
+}
+
+.pi-section:nth-child(3) {
+	animation-delay: 80ms;
+}
+
+.pi-section:nth-child(n + 4) {
+	animation-delay: 120ms;
+}
+
+/* Section labels: uppercase, tracked, with a gold tick as the only ornament. */
 .pi-heading {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	margin: 0 0 4px;
-	font-size: 10px;
+	gap: var(--sc-space-xs);
+	margin: 0 0 var(--sc-space-xs);
+	padding-left: 9px;
+	position: relative;
+	font-size: var(--sc-text-label);
 	font-weight: 700;
-	letter-spacing: 0.1em;
+	letter-spacing: 1.5px;
 	text-transform: uppercase;
-	color: var(--pi-muted);
+	color: var(--sc-on-surface-muted);
+}
+
+.pi-heading::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 50%;
+	width: 2px;
+	height: 12px;
+	margin-top: -6px;
+	border-radius: var(--sc-radius-full);
+	background: var(--sc-primary);
 }
 
 .pi-heading::after {
 	content: "";
 	flex: 1 1 auto;
 	height: 1px;
-	background: linear-gradient(90deg, var(--pi-border), transparent);
+	background: linear-gradient(90deg, var(--sc-border), transparent);
 }
 
+/* Controls */
 .pi-input {
 	box-sizing: border-box;
 	width: 100%;
 	min-width: 0;
 	height: var(--pi-control);
-	background: var(--pi-input);
-	color: var(--pi-text);
-	border: 1px solid var(--pi-input-border);
-	border-radius: 6px;
-	padding: 0 8px;
-	font-size: 12px;
+	background: var(--sc-secondary);
+	color: var(--sc-on-surface);
+	border: 1px solid var(--sc-border);
+	border-radius: var(--sc-radius-md);
+	padding: 0 10px;
+	font-size: var(--sc-text-body);
 	font-family: inherit;
 	transition:
-		border-color 0.12s ease,
-		box-shadow 0.12s ease;
+		border-color var(--sc-fast) ease,
+		background-color var(--sc-fast) ease,
+		box-shadow var(--sc-fast) ease;
 }
 
 .pi-input:hover:not(:disabled) {
-	border-color: #595959;
+	border-color: #4a5568;
+	background: var(--sc-tertiary);
 }
 
 .pi-input:focus,
 .pi-input:focus-visible {
 	outline: none;
-	border-color: var(--pi-accent);
-	box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.22);
+	border-color: var(--sc-primary);
+	box-shadow: 0 0 0 2px rgb(217 186 135 / 0.2);
 }
 
 .pi-input:disabled {
@@ -102,14 +217,19 @@ body {
 }
 
 .pi-input::placeholder {
-	color: #858585;
+	color: #8c8c8e;
+}
+
+select.pi-input {
+	cursor: pointer;
+	padding-right: 6px;
 }
 
 .pi-row {
 	display: flex;
-	gap: 8px;
+	gap: var(--sc-space-xs);
 	align-items: center;
-	margin-top: 8px;
+	margin-top: var(--sc-space-xs);
 }
 
 .pi-row--tight {
@@ -117,38 +237,37 @@ body {
 	flex-wrap: nowrap;
 }
 
+/* Buttons: surface by default, one gold primary per card. */
 .pi-button {
 	flex: 1 1 auto;
 	min-height: var(--pi-control);
-	background: #3b3b3b;
-	color: var(--pi-text);
-	border: 1px solid #4d4d4d;
-	border-radius: 6px;
-	padding: 0 10px;
-	font-size: 11.5px;
-	font-weight: 600;
+	background: var(--sc-surface-elevated);
+	color: var(--sc-on-surface);
+	border: 1px solid var(--sc-border);
+	border-radius: var(--sc-radius-md);
+	padding: 0 12px;
+	font-size: 12px;
+	font-weight: 500;
 	font-family: inherit;
+	letter-spacing: 0.2px;
 	cursor: pointer;
 	white-space: nowrap;
 	transition:
-		background-color 0.12s ease,
-		border-color 0.12s ease;
+		background-color var(--sc-fast) ease,
+		border-color var(--sc-fast) ease,
+		color var(--sc-fast) ease,
+		transform var(--sc-fast) ease;
 }
 
 .pi-button:hover:not(:disabled) {
-	background: #464646;
-	border-color: #5c5c5c;
+	background: #38383b;
+	border-color: #4a5568;
 }
 
 .pi-button:focus-visible {
 	outline: none;
-	border-color: var(--pi-accent);
-	box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.22);
-}
-
-.pi-button:disabled {
-	opacity: 0.5;
-	cursor: default;
+	border-color: var(--sc-primary);
+	box-shadow: 0 0 0 2px rgb(217 186 135 / 0.2);
 }
 
 .pi-button:active:not(:disabled) {
@@ -156,21 +275,44 @@ body {
 	transition-duration: 60ms;
 }
 
+.pi-button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* The one action a card exists for: gold, dark label, deeper gold on hover. */
+.pi-button--primary {
+	background: var(--sc-primary);
+	border-color: var(--sc-primary);
+	color: var(--sc-neutral);
+	font-weight: 600;
+	letter-spacing: 0.3px;
+}
+
+.pi-button--primary:hover:not(:disabled) {
+	background: var(--sc-primary-strong);
+	border-color: var(--sc-primary-strong);
+	color: var(--sc-neutral);
+}
+
 .pi-button--secondary {
 	background: transparent;
-	border-color: #4a4a4a;
+	border-color: var(--sc-border);
+	color: var(--sc-on-surface-muted);
 }
 
 .pi-button--secondary:hover:not(:disabled) {
-	background: #3a3a3a;
-	border-color: #5c5c5c;
+	background: var(--sc-tertiary);
+	border-color: #4a5568;
+	color: var(--sc-on-surface);
 }
 
+/* Notes read as secondary copy, never as disabled controls. */
 .pi-note {
-	margin: 8px 0 0;
-	color: var(--pi-muted);
-	line-height: 1.5;
-	font-size: 11px;
+	margin: var(--sc-space-xs) 0 0;
+	color: var(--sc-on-surface-muted);
+	line-height: 1.55;
+	font-size: var(--sc-text-note);
 }
 
 .pi-note--lead {
@@ -180,7 +322,7 @@ body {
 .pi-fields {
 	display: flex;
 	gap: 10px;
-	margin-top: 8px;
+	margin-top: var(--sc-space-xs);
 }
 
 .pi-field {
@@ -189,11 +331,12 @@ body {
 	flex-direction: column;
 	gap: 5px;
 	min-width: 0;
-	margin-top: 8px;
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.01em;
-	color: var(--pi-muted);
+	margin-top: var(--sc-space-xs);
+	font-size: var(--sc-text-label);
+	font-weight: 500;
+	letter-spacing: 0.6px;
+	text-transform: uppercase;
+	color: var(--sc-on-surface-muted);
 }
 
 .pi-color {
@@ -201,16 +344,23 @@ body {
 	width: 100%;
 	height: var(--pi-control);
 	padding: 0 2px;
-	background: var(--pi-input);
-	border: 1px solid var(--pi-input-border);
-	border-radius: 6px;
+	background: var(--sc-secondary);
+	border: 1px solid var(--sc-border);
+	border-radius: var(--sc-radius-md);
 	cursor: pointer;
+	transition:
+		border-color var(--sc-fast) ease,
+		box-shadow var(--sc-fast) ease;
+}
+
+.pi-color:hover:not(:disabled) {
+	border-color: #4a5568;
 }
 
 .pi-color:focus-visible {
 	outline: none;
-	border-color: var(--pi-accent);
-	box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.22);
+	border-color: var(--sc-primary);
+	box-shadow: 0 0 0 2px rgb(217 186 135 / 0.2);
 }
 
 .pi-color:disabled {
@@ -218,14 +368,15 @@ body {
 	cursor: default;
 }
 
+/* Checkboxes */
 .pi-check {
 	display: flex;
-	gap: 8px;
+	gap: var(--sc-space-xs);
 	align-items: center;
-	margin-top: 8px;
-	font-size: 12px;
+	margin-top: var(--sc-space-xs);
+	font-size: var(--sc-text-body);
 	line-height: 1.4;
-	color: var(--pi-text);
+	color: var(--sc-on-surface);
 	cursor: pointer;
 }
 
@@ -233,12 +384,17 @@ body {
 	width: 15px;
 	height: 15px;
 	margin: 0;
-	accent-color: var(--pi-accent);
+	accent-color: var(--sc-primary);
 	cursor: pointer;
+	transition: transform var(--sc-fast) var(--sc-ease);
+}
+
+.pi-check input[type="checkbox"]:active:not(:disabled) {
+	transform: scale(0.92);
 }
 
 .pi-check input[type="checkbox"]:focus-visible {
-	outline: 2px solid var(--pi-accent);
+	outline: 2px solid var(--sc-primary);
 	outline-offset: 2px;
 }
 
@@ -246,61 +402,56 @@ body {
 	cursor: default;
 }
 
+/* Profile search results read as a compact list of chips. */
 .pi-profiles {
-	margin-top: 8px;
+	margin-top: var(--sc-space-xs);
 	height: auto;
 	padding: 3px;
 }
 
 .pi-profiles option {
-	padding: 5px 7px;
-	border-radius: 4px;
+	padding: 6px 8px;
+	border-radius: var(--sc-radius-sm);
 }
 
+.pi-profiles option:checked {
+	background: linear-gradient(var(--sc-primary), var(--sc-primary));
+	color: var(--sc-neutral);
+}
+
+/* Status line: a tone dot plus copy, so success is not conveyed by colour alone. */
 .pi-status {
 	margin: 10px 0 0;
 	min-height: 16px;
-	font-size: 11px;
+	font-size: var(--sc-text-note);
 	line-height: 1.5;
-	color: var(--pi-muted);
+	color: var(--sc-on-surface-muted);
 	overflow-wrap: anywhere;
-	transition: color 160ms ease;
+	transition: color var(--sc-base) ease;
 }
 
-/* A small tone dot makes success and failure readable at a glance, not by colour alone. */
 .pi-status:not(:empty)::before {
 	content: "";
 	display: inline-block;
 	width: 6px;
 	height: 6px;
-	margin-right: 6px;
+	margin-right: 7px;
 	border-radius: 50%;
 	background: currentColor;
 	vertical-align: 1px;
-	animation: pi-dot 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes pi-dot {
-	from {
-		opacity: 0;
-		transform: scale(0.4);
-	}
-	to {
-		opacity: 1;
-		transform: scale(1);
-	}
+	animation: pi-dot var(--sc-base) var(--sc-ease);
 }
 
 .pi-status[data-tone="ok"] {
-	color: var(--pi-ok);
+	color: var(--sc-ok);
 }
 
 .pi-status[data-tone="warn"] {
-	color: var(--pi-warn);
+	color: var(--sc-warn);
 }
 
 .pi-status[data-tone="error"] {
-	color: var(--pi-error);
+	color: var(--sc-error);
 }
 
 .pi-field--action {
@@ -338,6 +489,13 @@ body {
 	display: flex;
 	align-items: center;
 	gap: 6px;
+	padding: 2px 4px 2px 2px;
+	border-radius: var(--sc-radius-sm);
+	transition: background-color var(--sc-fast) ease;
+}
+
+.pi-order-item:hover {
+	background: var(--sc-tertiary);
 }
 
 .pi-order-item > .pi-check {
@@ -352,7 +510,7 @@ body {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 11.5px;
+	font-size: 12px;
 }
 
 .pi-button--tiny {
@@ -364,22 +522,41 @@ body {
 	line-height: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.pi-input,
-	.pi-button,
-	.pi-color {
-		transition: none;
+/* sdpi-components sit inside our cards; keep their rows on the same grid. */
+sdpi-item {
+	--sdpi-item-padding: 5px 0;
+	margin-top: var(--sc-space-xs);
+}
+
+sdpi-item:first-of-type {
+	margin-top: 4px;
+}
+
+sdpi-select,
+sdpi-item select {
+	width: 100%;
+}
+
+/* Motion */
+@keyframes pi-dot {
+	from {
+		opacity: 0;
+		transform: scale(0.4);
 	}
-	.pi-button:active:not(:disabled) {
-		transform: none;
+	to {
+		opacity: 1;
+		transform: scale(1);
 	}
-	#overrideFields:not([hidden]),
-	#gaugeSection:not([hidden]),
-	#metricOrderSection:not([hidden]) {
-		animation: none;
+}
+
+@keyframes sc-section-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
 	}
-	.pi-status:not(:empty)::before {
-		animation: none;
+	to {
+		opacity: 1;
+		transform: translateY(0);
 	}
 }
 
@@ -398,34 +575,31 @@ body {
 #overrideFields:not([hidden]),
 #gaugeSection:not([hidden]),
 #metricOrderSection:not([hidden]) {
-	animation: pi-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	animation: pi-reveal var(--sc-base) var(--sc-ease);
 }
 
 .pi-override[hidden] {
 	display: none;
 }
 
-/* sdpi-item labels sit above the control on narrow panels. */
-sdpi-item {
-	--sdpi-item-padding: 5px 0;
-	margin-top: 8px;
-}
-
-sdpi-item:first-of-type {
-	margin-top: 4px;
-}
-
-sdpi-select,
-sdpi-item select {
-	width: 100%;
-}
-
-/* The reveal rules sit below the first reduced-motion block, so repeat the
-   opt-out here where it wins the cascade. */
 @media (prefers-reduced-motion: reduce) {
+	.pi-input,
+	.pi-button,
+	.pi-color,
+	.pi-check input[type="checkbox"],
+	.pi-status,
+	.pi-order-item {
+		transition: none;
+	}
+	.pi-button:active:not(:disabled),
+	.pi-check input[type="checkbox"]:active:not(:disabled) {
+		transform: none;
+	}
+	.pi-section,
 	#overrideFields:not([hidden]),
 	#gaugeSection:not([hidden]),
-	#metricOrderSection:not([hidden]) {
+	#metricOrderSection:not([hidden]),
+	.pi-status:not(:empty)::before {
 		animation: none;
 	}
 }

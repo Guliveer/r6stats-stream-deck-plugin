@@ -2,7 +2,7 @@
 (function () {
 	"use strict";
 
-	const DEFAULTS = { accentColor: "#e4b33f" };
+	const DEFAULTS = { accentColor: "#d9ba87" };
 
 	function init(client) {
 		const U = window.PiUtils;
