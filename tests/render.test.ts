@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	formatAverage,
 	formatCount,
 	formatDelta,
 	formatMetricValue,
 	formatPercent,
 	formatRatio,
 	formatRecord,
+	formatStreak,
 } from "../src/render/format";
 import { buildKeySvg, escapeXml, fitFontSize, keyNeedsScroll, toImageDataUrl } from "../src/render/key-image";
 import { buildKeyView, type KeyViewInput } from "../src/render/view";
@@ -53,11 +55,24 @@ describe("metric formatting", () => {
 		expect(formatRecord(12, 8)).toBe("12W / 8L");
 	});
 
+	it("formats kills per match with two decimals", () => {
+		expect(formatAverage(7.1)).toBe("7.10");
+		expect(formatAverage(2.845)).toBe("2.85");
+	});
+
+	it("formats the streak as a signed run", () => {
+		expect(formatStreak(3)).toBe("W3");
+		expect(formatStreak(-2)).toBe("L2");
+		expect(formatStreak(0)).toBe("0");
+	});
+
 	it("formats every metric value kind", () => {
 		expect(formatMetricValue({ kind: "ratio", value: 1.42, deaths: 100 })).toBe("1.42");
 		expect(formatMetricValue({ kind: "percent", value: 64.3 })).toBe("64.3%");
 		expect(formatMetricValue({ kind: "delta", value: 124 })).toBe("+124");
 		expect(formatMetricValue({ kind: "count", value: 248 })).toBe("248");
+		expect(formatMetricValue({ kind: "average", value: 7.1 })).toBe("7.10");
+		expect(formatMetricValue({ kind: "streak", value: -3 })).toBe("L3");
 		expect(formatMetricValue({ kind: "record", wins: 12, losses: 8 })).toBe("12W / 8L");
 	});
 });
@@ -247,6 +262,38 @@ describe("buildKeySvg", () => {
 		);
 		expect(view.gauge).toEqual({ value: 248, min: 10, max: 300 });
 		expect(buildKeySvg(view)).toContain("A 40 40 0 1 1");
+	});
+
+	it("colours a win streak and a loss streak", () => {
+		const wins = buildKeyView(
+			viewInput({
+				settings: settings({ metric: "streak" }),
+				metricResult: { ok: true, value: { kind: "streak", value: 3 } },
+			}),
+		);
+		expect(wins.label).toBe("STREAK");
+		expect(wins.value).toBe("W3");
+		expect(wins.tone).toBe("positive");
+		const losses = buildKeyView(
+			viewInput({
+				settings: settings({ metric: "streak" }),
+				metricResult: { ok: true, value: { kind: "streak", value: -2 } },
+			}),
+		);
+		expect(losses.value).toBe("L2");
+		expect(losses.tone).toBe("negative");
+	});
+
+	it("draws a gauge for kills per match", () => {
+		const view = buildKeyView(
+			viewInput({
+				settings: settings({ metric: "kpm", displayStyle: "gauge" }),
+				metricResult: { ok: true, value: { kind: "average", value: 2.4 } },
+				bounds: { min: 1, max: 4 },
+			}),
+		);
+		expect(view.value).toBe("2.40");
+		expect(view.gauge).toEqual({ value: 2.4, min: 1, max: 4 });
 	});
 
 	it("draws no gauge for a wins/losses record", () => {

@@ -45,6 +45,30 @@ describe("computeMetric", () => {
 		expect(computeMetric("wl", input())).toEqual({ ok: true, value: { kind: "record", wins: 12, losses: 7 } });
 	});
 
+	it("reports the streak the window ends on, signed", () => {
+		expect(computeMetric("streak", input())).toEqual({ ok: true, value: { kind: "streak", value: 3 } });
+		expect(computeMetric("streak", input({ summary: emptySummary({ matches: 4, streak: -2 }) }))).toEqual({
+			ok: true,
+			value: { kind: "streak", value: -2 },
+		});
+		expect(computeMetric("streak", input({ summary: emptySummary({ matches: 1, streak: 0 }) }))).toEqual({
+			ok: true,
+			value: { kind: "streak", value: 0 },
+		});
+		expect(computeMetric("streak", input({ summary: emptySummary() }))).toEqual({ ok: false, reason: "no-data" });
+	});
+
+	it("computes kills per match", () => {
+		const result = computeMetric("kpm", input());
+		expect(result.ok).toBe(true);
+		if (!result.ok || result.value.kind !== "average") throw new Error("expected an average");
+		expect(result.value.value).toBeCloseTo(7.1, 5);
+	});
+
+	it("reports no KPM without matches", () => {
+		expect(computeMetric("kpm", input({ summary: emptySummary() }))).toEqual({ ok: false, reason: "no-data" });
+	});
+
 	it("computes win rate over every counted match", () => {
 		const result = computeMetric("win-rate", input());
 		expect(result.ok).toBe(true);

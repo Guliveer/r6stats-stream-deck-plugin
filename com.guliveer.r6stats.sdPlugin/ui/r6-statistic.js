@@ -5,7 +5,7 @@
 	const client = SDPIComponents.streamDeckClient;
 
 	/** Statistics the gauge ring can draw: every statistic that is a single number. */
-	const GAUGE_METRICS = ["kd", "rp-change", "win-rate", "kills", "deaths", "matches", "headshot-percentage"];
+	const GAUGE_METRICS = ["kd", "rp-change", "win-rate", "kills", "deaths", "kpm", "matches", "headshot-percentage"];
 	/** Statistics painted from the season record: no period, playlist or display style. */
 	const RANK_METRICS = ["rank", "peak-rank"];
 	/** Labels and documented order of the statistics the "next statistic" step walks. */
@@ -13,9 +13,11 @@
 		kd: "K/D ratio",
 		"rp-change": "RP change",
 		wl: "Wins / losses",
+		streak: "W/L streak",
 		"win-rate": "Win rate",
 		kills: "Kills",
 		deaths: "Deaths",
+		kpm: "Kills per match (KPM)",
 		matches: "Matches played",
 		"headshot-percentage": "Headshot %",
 		rank: "Current rank",

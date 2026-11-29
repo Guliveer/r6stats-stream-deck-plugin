@@ -9,6 +9,8 @@ import type { HeadshotTotals } from "./aggregate";
  * - `percent` Win rate or headshot percentage, 0–100.
  * - `delta`   Signed rank-point change.
  * - `count`   Kills, deaths or matches.
+ * - `average` KPM: kills per match.
+ * - `streak`  Signed run of wins (positive) or losses and abandons (negative).
  * - `record`  Total wins and losses.
  */
 export type MetricValue =
@@ -16,6 +18,8 @@ export type MetricValue =
 	| { kind: "percent"; value: number }
 	| { kind: "delta"; value: number }
 	| { kind: "count"; value: number }
+	| { kind: "average"; value: number }
+	| { kind: "streak"; value: number }
 	| { kind: "record"; wins: number; losses: number };
 
 export type UnavailableReason =
@@ -28,9 +32,13 @@ export type UnavailableReason =
 
 export type MetricResult = { ok: true; value: MetricValue } | { ok: false; reason: UnavailableReason };
 
-/** The single number a value can be placed on a gauge with; `null` for a W/L record. */
+/**
+ * The single number a value can be placed on a gauge with, or is worth
+ * interpolating between refreshes. A W/L record is two numbers; a streak is a run
+ * whose sign is the message, so neither is treated as one plain number.
+ */
 export function numericMetricValue(value: MetricValue): number | null {
-	return value.kind === "record" ? null : value.value;
+	return value.kind === "record" || value.kind === "streak" ? null : value.value;
 }
 
 export interface MetricInput {
@@ -101,6 +109,16 @@ export function computeMetric(metric: MetricId, input: MetricInput): MetricResul
 		case "matches":
 			if (matches === 0 || !isNumber(summary.matches)) return { ok: false, reason: "no-data" };
 			return { ok: true, value: { kind: "count", value: matches } };
+
+		case "kpm":
+			if (matches === 0 || !isNumber(summary.kills)) return { ok: false, reason: "no-data" };
+			return { ok: true, value: { kind: "average", value: kills / matches } };
+
+		case "streak":
+			// Stats.CC's summary reports the run the window ends on: positive for wins,
+			// negative for losses and abandons, zero without a run.
+			if (matches === 0 || !isNumber(summary.streak)) return { ok: false, reason: "no-data" };
+			return { ok: true, value: { kind: "streak", value: Math.trunc(summary.streak) } };
 
 		case "headshot-percentage": {
 			const totals = input.headshots;

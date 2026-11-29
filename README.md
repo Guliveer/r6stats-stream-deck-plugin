@@ -4,7 +4,7 @@
 
 ![Stream Deck keys showing K/D, win rate, RP, kills and a match score](docs/preview/keys.png)
 
-K/D, RP change, win rate, kills, deaths, matches and headshot percentage — straight from
+K/D, KPM, RP change, win rate, kills, deaths, matches, headshot percentage and your current W/L streak — straight from
 [Stats.CC](https://stats.cc), on a key, kept fresh while you play. Every key chooses its own statistic,
 period and playlist, the Stream Deck Neo info bar shows the rank you are grinding for, and two more
 actions put your last match and your profile one press away.
@@ -52,12 +52,12 @@ they reuse the player you just selected.
 
 ## What you get
 
-| Action                | What it does                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **R6 Statistic**      | Any of eight metrics, or the current/peak rank badge, per key. Three display styles, seven periods and a playlist filter. |
-| **R6 Last Match**     | K/D/A, result, score, RP, map or mode from your latest match, with optional auto-cycling.                                 |
-| **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                             |
-| **R6 Rank (Infobar)** | The Neo info bar: current rank artwork and RP, with custom colours, alignment and a second line.                          |
+| Action                | What it does                                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **R6 Statistic**      | Any of ten metrics, or the current/peak rank badge, per key. Three display styles, seven periods and a playlist filter. |
+| **R6 Last Match**     | K/D/A, result, score, RP, map or mode from your latest match, with optional auto-cycling.                               |
+| **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                           |
+| **R6 Rank (Infobar)** | The Neo info bar: current rank artwork and RP, with custom colours, alignment and a second line.                        |
 
 Also included:
 
@@ -84,7 +84,7 @@ Also included:
 npm install
 npm run link      # registers the plugin folder with Stream Deck (once)
 npm run watch     # builds on change and restarts the plugin in Stream Deck
-npm test          # 281 tests, no API key needed
+npm test          # 288 tests, no API key needed
 ```
 
 Every setting, calculation, rendering detail, known limitation and the release process live in

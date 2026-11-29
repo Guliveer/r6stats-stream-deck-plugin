@@ -1,4 +1,4 @@
-import { formatCount, formatDelta, formatPercent, formatRatio } from "./format";
+import { formatAverage, formatCount, formatDelta, formatPercent, formatRatio } from "./format";
 import type { KeyNumber, KeyView } from "./view";
 import type { AnimationMode } from "../settings/types";
 
@@ -73,6 +73,8 @@ export function formatKeyNumber(number: KeyNumber): string {
 			return formatDelta(number.value);
 		case "count":
 			return formatCount(number.value);
+		case "average":
+			return formatAverage(number.value);
 	}
 }
 

@@ -25,15 +25,15 @@ running Stream Deck.
 
 ### Per key
 
-| Setting         | Values                                                                                             | Default        |
-| --------------- | -------------------------------------------------------------------------------------------------- | -------------- |
-| **Statistic**   | K/D, RP change, wins/losses, win rate, kills, deaths, matches, headshot %, current rank, peak rank | K/D            |
-| **Period**      | 6h, 12h, 24h, Today, 7 days, 30 days, Current season                                               | 24 hours       |
-| **Playlist**    | Ranked, Quick match, Unranked, All playlists                                                       | Ranked         |
-| **Display**     | Value only, Label + value, Gauge ring                                                              | Label + value  |
-| **Gauge range** | Last 7 days, last 30 days, current season, all time, or custom minimum / maximum                   | Last 7 days    |
-| **Background**  | Any colour, or **Default** for the dark gradient                                                   | Default        |
-| **Refresh**     | “Use plugin default” or 1/5/15/30/60 minutes                                                       | Plugin default |
+| Setting         | Values                                                                                                                          | Default        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| **Statistic**   | K/D, RP change, wins/losses, W/L streak, win rate, kills, deaths, kills per match, matches, headshot %, current rank, peak rank | K/D            |
+| **Period**      | 6h, 12h, 24h, Today, 7 days, 30 days, Current season                                                                            | 24 hours       |
+| **Playlist**    | Ranked, Quick match, Unranked, All playlists                                                                                    | Ranked         |
+| **Display**     | Value only, Label + value, Gauge ring                                                                                           | Label + value  |
+| **Gauge range** | Last 7 days, last 30 days, current season, all time, or custom minimum / maximum                                                | Last 7 days    |
+| **Background**  | Any colour, or **Default** for the dark gradient                                                                                | Default        |
+| **Refresh**     | “Use plugin default” or 1/5/15/30/60 minutes                                                                                    | Plugin default |
 
 Settings are persisted by Stream Deck as soon as they change.
 
@@ -53,9 +53,10 @@ order is what **Next statistic** walks through (unmoved statistics follow in the
 
 **Gauge ring** replaces the plain value with a ring: a circle with a gap at the bottom (about a quarter
 of the circumference), the value in the middle and the ends printed under the opening. Every statistic
-that is a single number can be a ring — **K/D**, **RP change**, **Win %**, **Kills**, **Deaths**,
-**Matches** and **HS %**. A wins/losses record and the two rank statistics have no single value, so they
-keep their normal face and the style cycle skips the ring for them instead of repeating a step.
+that is a single number can be a ring — **K/D**, **RP change**, **Win %**, **Kills**, **Deaths**, **KPM**,
+**Matches** and **HS %**. A wins/losses record, the W/L streak (its sign is the message) and the two rank
+statistics have no single value to place, so they keep their normal face and the style cycle skips the ring
+for them instead of repeating a step.
 **Gauge range** picks where the ends come from — **Last 7 days**, **Last 30 days**, **Current season** or
 **All time** — and both ends are the lowest and highest daily value of that statistic inside the _same_
 chosen range, independent of the period the key shows. With **Custom minimum / maximum** you pin the ends
@@ -206,9 +207,11 @@ All values come from data returned by Stats.CC for the selected profile, playlis
 | **K/D**            | `kills / deaths` from `GET /v2/profiles/{id}/summary`                                        | Two decimals. With **zero deaths**, Stats.CC's own convention applies and the kill count is shown (`17`, not `17.00`).                                                       |
 | **RP change**      | `rank_points_delta` from the same summary response                                           | This is the rank points gained or lost across ranked/Legend sessions that **started in the window**, as computed by Stats.CC. Nothing is reconstructed from local snapshots. |
 | **Wins / losses**  | `wins` and `losses` from the summary                                                         | Rendered as `12W / 8L`.                                                                                                                                                      |
+| **W/L streak**     | `streak` from the summary                                                                    | The run the window ends on: `W3` for three wins in a row, `L2` for two losses or abandons, `0` without one. Green for wins, red for losses.                                  |
 | **Win rate**       | `wins / matches * 100`                                                                       | `matches` counts wins, losses, abandons and draws, matching Stats.CC's own `wr` definition. One decimal.                                                                     |
 | **Kills**          | `kills` from the summary                                                                     | Kills of opponents.                                                                                                                                                          |
 | **Deaths**         | `deaths` from the summary                                                                    | Deaths by any cause.                                                                                                                                                         |
+| **KPM**            | `kills / matches` from the summary                                                           | Average kills per match, two decimals. Abandons and draws count as matches, exactly as they do for win rate.                                                                 |
 | **Matches played** | `matches` from the summary                                                                   | Wins, losses, abandons and draws.                                                                                                                                            |
 | **Headshot %**     | `sum(player_summary.headshots) / sum(player_summary.kills) * 100` over matches in the window | Needs the match history: see [limitations](#known-limitations). Cancelled and voided matches are excluded.                                                                   |
 
@@ -349,7 +352,7 @@ the development build directly. Logs appear in `com.guliveer.r6stats.sdPlugin/lo
 npm test
 ```
 
-281 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
+288 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
 request deduplication), the cache, period resolution and DST handling, every metric calculation, match
 filtering/aggregation, rendering and formatting, settings normalisation, the statistics service and the
 action itself (per-key isolation, shared requests, no redundant repaints, no key leakage into logs).

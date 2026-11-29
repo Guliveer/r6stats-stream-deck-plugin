@@ -25,6 +25,20 @@ export function formatCount(value: number): string {
 	return Math.round(value).toLocaleString("en-US");
 }
 
+/** Kills per match, always two decimals so the key does not reflow between values. */
+export function formatAverage(value: number): string {
+	if (!Number.isFinite(value) || value < 0) return "—";
+	return value.toFixed(2);
+}
+
+/** Signed run: `W3` for three wins in a row, `L2` for two losses or abandons, `0` without one. */
+export function formatStreak(value: number): string {
+	if (!Number.isFinite(value)) return "—";
+	const run = Math.trunc(value);
+	if (run === 0) return "0";
+	return run > 0 ? `W${run}` : `L${Math.abs(run)}`;
+}
+
 export function formatRecord(wins: number, losses: number): string {
 	return `${Math.round(wins)}W / ${Math.round(losses)}L`;
 }
@@ -39,6 +53,10 @@ export function formatMetricValue(value: MetricValue): string {
 			return formatDelta(value.value);
 		case "count":
 			return formatCount(value.value);
+		case "average":
+			return formatAverage(value.value);
+		case "streak":
+			return formatStreak(value.value);
 		case "record":
 			return formatRecord(value.wins, value.losses);
 	}

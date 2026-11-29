@@ -15,7 +15,7 @@ import { formatMetricValue } from "./format";
 export type KeyTone = "default" | "positive" | "negative" | "muted" | "warning" | "error";
 
 /** A value the key can interpolate between refreshes, with its formatter family. */
-export type KeyNumberKind = "ratio" | "percent" | "delta" | "count";
+export type KeyNumberKind = "ratio" | "percent" | "delta" | "count" | "average";
 
 export interface KeyNumber {
 	value: number;
@@ -213,12 +213,12 @@ export function buildKeyView(input: KeyViewInput): KeyView {
 	}
 
 	let tone: KeyTone = METRIC_TONES[settings.metric] ?? "default";
-	if (result.value.kind === "delta") {
+	if (result.value.kind === "delta" || result.value.kind === "streak") {
 		tone = result.value.value > 0 ? "positive" : result.value.value < 0 ? "negative" : "muted";
 	}
 
 	const view = stateView(settings, label, formatMetricValue(result.value), caption, tone);
-	if (result.value.kind !== "record") {
+	if (result.value.kind !== "record" && result.value.kind !== "streak") {
 		const numeric = result.value;
 		view.numeric =
 			numeric.kind === "ratio"
