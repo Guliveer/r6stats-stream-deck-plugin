@@ -116,6 +116,33 @@ function formatDelta(value: unknown): string {
 	return rounded > 0 ? `+${rounded}` : String(rounded);
 }
 
+/**
+ * Rank-point change of a match, read from the ladder it was actually played on.
+ * The three ranked boards each publish their own session: `ranked_session` for
+ * Ranked (Flex), `ranked_solo_session` for Ranked Solo/Duo and `legend_session`
+ * for Legend Division. A match outside a ranked ladder has none of them.
+ */
+export function matchRankDelta(match: ProfileMatchEntity): number | null {
+	const delta =
+		match.ranked_session?.rank_points_delta ??
+		match.ranked_solo_session?.rank_points_delta ??
+		match.legend_session?.rank_points_delta;
+	return typeof delta === "number" && Number.isFinite(delta) ? delta : null;
+}
+
+/** Board names used as the RP caption, so Flex and Solo/Duo never look alike. */
+const RANK_BOARD_CAPTIONS: Record<string, string> = {
+	ranked: "FLEX",
+	"ranked-solo": "SOLO/DUO",
+	"legend-division": "LEGEND",
+};
+
+/** Caption naming the ranked board of a match, e.g. `FLEX` or `SOLO/DUO`. */
+export function matchRankBoard(playlist: string | undefined): string {
+	if (!playlist) return "LAST MATCH";
+	return RANK_BOARD_CAPTIONS[playlist] ?? humanizeSlug(playlist).toUpperCase();
+}
+
 export interface MatchSummary {
 	match: ProfileMatchEntity;
 	result: MatchResult;
@@ -158,7 +185,7 @@ export function summarizeMatch(match: ProfileMatchEntity, config: ConfigEntity |
 			deaths: String(deaths),
 			assists: String(assists),
 			hs: `${headshots}`,
-			rp: formatDelta(match.ranked_session?.rank_points_delta),
+			rp: formatDelta(matchRankDelta(match)),
 			map,
 			mode,
 		},
@@ -212,7 +239,7 @@ export function matchCaption(summary: MatchSummary, field: MatchField): string {
 		case "mode":
 			return summary.rounds === "0:0" ? summary.resultLabel : `${summary.resultLabel} · ${summary.rounds}`;
 		case "rp":
-			return summary.match.playlist ? humanizeSlug(summary.match.playlist).toUpperCase() : "LAST MATCH";
+			return matchRankBoard(summary.match.playlist);
 		default:
 			return summary.caption.toUpperCase();
 	}

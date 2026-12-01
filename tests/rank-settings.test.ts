@@ -20,7 +20,6 @@ describe("normalizeRankSettings", () => {
 				textColor: "#FFFFFF",
 				accentMode: "custom",
 				accentColor: "#00ff00",
-				label: "  RANK  ",
 				showIcon: false,
 				line1: "rp",
 				line2: "rank",
@@ -28,13 +27,13 @@ describe("normalizeRankSettings", () => {
 				titleOffsetX: 12,
 				titleOffsetY: -3,
 				refreshInterval: 300,
+				playlist: "ranked-solo",
 			}),
 		).toEqual({
 			backgroundColor: "#112233",
 			textColor: "#ffffff",
 			accentMode: "custom",
 			accentColor: "#00ff00",
-			label: "RANK",
 			showIcon: false,
 			line1: "rp",
 			line2: "rank",
@@ -42,6 +41,8 @@ describe("normalizeRankSettings", () => {
 			titleOffsetX: 12,
 			titleOffsetY: -3,
 			refreshInterval: 300,
+			playlist: "ranked-solo",
+			rotateSeconds: 5,
 			overridePlayer: false,
 			platform: "",
 			profileId: "",
@@ -75,6 +76,20 @@ describe("normalizeRankSettings", () => {
 		expect(normalizeRankSettings({ titleOffsetX: 400 }).titleOffsetX).toBe(40);
 		expect(normalizeRankSettings({ titleOffsetX: -400 }).titleOffsetX).toBe(-40);
 		expect(normalizeRankSettings({ titleOffsetY: 400 }).titleOffsetY).toBe(10);
+	});
+
+	it("keeps a known playlist and falls back to Ranked Flex", () => {
+		expect(normalizeRankSettings({ playlist: "any-ranked" }).playlist).toBe("any-ranked");
+		expect(normalizeRankSettings({ playlist: "quick-match" as never }).playlist).toBe("ranked");
+		expect(normalizeRankSettings({}).playlist).toBe("ranked");
+	});
+
+	it("keeps the rotation interval inside 3–60 seconds, defaulting to 5", () => {
+		expect(normalizeRankSettings({}).rotateSeconds).toBe(5);
+		expect(normalizeRankSettings({ rotateSeconds: 10 }).rotateSeconds).toBe(10);
+		expect(normalizeRankSettings({ rotateSeconds: 1 }).rotateSeconds).toBe(3);
+		expect(normalizeRankSettings({ rotateSeconds: 600 }).rotateSeconds).toBe(60);
+		expect(normalizeRankSettings({ rotateSeconds: "8" as never }).rotateSeconds).toBe(8);
 	});
 
 	it("keeps known accent modes and falls back on unknown ones", () => {

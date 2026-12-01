@@ -42,7 +42,10 @@
 
 				<sdpi-item id="playlistItem" label="Playlist">
 					<sdpi-select setting="playlist" default="ranked">
-						<option value="ranked">Ranked</option>
+						<option value="ranked">Flex</option>
+						<option value="ranked-solo">Solo/Duo</option>
+						<option value="legend-division">Legend</option>
+						<option value="any-ranked">Any Ranked</option>
 						<option value="quick-match">Quick match</option>
 						<option value="unranked">Unranked</option>
 						<option value="all">All playlists</option>
@@ -83,7 +86,9 @@
 					</p>
 				</div>
 				<p class="pi-note" id="rankNote" hidden>
-					Rank statistics always write the rank name and its RP into the key's Title, replacing what is there.
+					Rank statistics always write the rank name and its RP into the key's Title, replacing what is there. The
+					playlist picks the rank board: Flex, Solo/Duo or Legend, which each keep their own rank and points, while Any
+					Ranked shows the best of them.
 				</p>
 
 				<sdpi-item label="Background">

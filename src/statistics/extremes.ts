@@ -1,5 +1,6 @@
 import type { ProfileMatchEntity, ProfileSummaryEntity } from "../api/types";
 import type { MetricId } from "../settings/types";
+import { matchRankDelta } from "./last-match";
 import { computeMetric, numericMetricValue } from "./metrics";
 
 /** Minimum and maximum of a metric across the days of one period. */
@@ -150,8 +151,9 @@ export function metricBounds(matches: readonly ProfileMatchEntity[], options: Bo
 				break;
 		}
 
-		const delta = match.ranked_session?.rank_points_delta;
-		if (typeof delta === "number" && Number.isFinite(delta)) {
+		// Each ranked board reports its points in its own session object.
+		const delta = matchRankDelta(match);
+		if (delta !== null) {
 			bucket.rankPoints += delta;
 			bucket.rankSamples += 1;
 		}

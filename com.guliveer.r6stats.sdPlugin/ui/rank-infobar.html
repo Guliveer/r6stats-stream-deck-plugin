@@ -11,6 +11,26 @@
 			<section class="pi-section">
 				<h2 class="pi-heading">This info bar</h2>
 
+				<sdpi-item label="Playlist">
+					<select id="playlist" class="pi-input">
+						<option value="ranked">Flex</option>
+						<option value="ranked-solo">Solo/Duo</option>
+						<option value="legend-division">Legend</option>
+						<option value="any-ranked">Any Ranked</option>
+					</select>
+				</sdpi-item>
+				<p class="pi-note" id="playlistNote">
+					Ranked splits into Flex and Solo/Duo, and the Legend Division sits above Champion with its own points. Any
+					Ranked alternates every board you are placed on (boards without a record are skipped).
+				</p>
+
+				<div id="rotationSection" hidden>
+					<sdpi-item label="Rotate every">
+						<input id="rotateSeconds" type="number" class="pi-input" min="3" max="60" step="1" placeholder="5" />
+					</sdpi-item>
+					<p class="pi-note">Seconds between the Flex and Solo/Duo ranks (3–60).</p>
+				</div>
+
 				<div class="pi-fields">
 					<label class="pi-field">
 						<span>Background</span>
@@ -49,10 +69,6 @@
 						<button id="resetAccent" class="pi-button pi-button--secondary" type="button">Default</button>
 					</label>
 				</div>
-
-				<sdpi-item label="Prefix">
-					<input id="label" type="text" class="pi-input" maxlength="20" placeholder="e.g. RANK" />
-				</sdpi-item>
 
 				<label class="pi-check">
 					<input id="showIcon" type="checkbox" />

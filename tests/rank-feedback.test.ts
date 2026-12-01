@@ -7,6 +7,7 @@ import type { CurrentRank } from "../src/statistics/ranks";
 
 const RANK: CurrentRank = {
 	slug: "v7-gold-ii",
+	board: "flex",
 	display: "Gold II",
 	tier: "gold",
 	points: 3250,
@@ -29,7 +30,7 @@ describe("buildRankPresentation", () => {
 		const result = buildRankPresentation({ settings: settings(), state: "ready", rank: RANK });
 		const feedback = feedbackOf(result);
 		expect(feedback.title?.value).toBe("Gold II");
-		expect(feedback.subtitle?.value).toBe("3,250 RP");
+		expect(feedback.subtitle?.value).toBe("Flex · 3,250 RP");
 		expect(feedback.icon?.value).toBe("imgs/ranks/v7-gold-ii.webp");
 		expect(result.layout.showIcon).toBe(true);
 		expect(result.layout.hasSubtitle).toBe(true);
@@ -82,13 +83,13 @@ describe("buildRankPresentation", () => {
 		expect(feedbackOf(result).icon).toBeUndefined();
 	});
 
-	it("labels the points as RP and keeps the optional prefix", () => {
-		const withRp = buildRankPresentation({
-			settings: settings({ label: "RANK" }),
-			state: "ready",
-			rank: RANK,
-		});
-		expect(feedbackOf(withRp).subtitle?.value).toBe("RANK · 3,250 RP");
+	it("names the ranked board before the points", () => {
+		expect(
+			feedbackOf(buildRankPresentation({ settings: settings(), state: "ready", rank: RANK })).subtitle?.value,
+		).toBe("Flex · 3,250 RP");
+
+		const solo = buildRankPresentation({ settings: settings(), state: "ready", rank: { ...RANK, board: "solo" } });
+		expect(feedbackOf(solo).subtitle?.value).toBe("S/D · 3,250 RP");
 	});
 
 	it("grows the rank name when there is no second line", () => {
@@ -160,7 +161,7 @@ describe("buildRankPresentation", () => {
 			rank: RANK,
 		});
 		const feedback = feedbackOf(result);
-		expect(feedback.title?.value).toBe("3,250 RP");
+		expect(feedback.title?.value).toBe("Flex · 3,250 RP");
 		expect(feedback.subtitle?.value).toBe("Gold II");
 	});
 

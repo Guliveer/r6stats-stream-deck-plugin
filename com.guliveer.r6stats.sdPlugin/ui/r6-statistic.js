@@ -6,7 +6,7 @@
 
 	/** Statistics the gauge ring can draw: every statistic that is a single number. */
 	const GAUGE_METRICS = ["kd", "rp-change", "win-rate", "kills", "deaths", "kpm", "matches", "headshot-percentage"];
-	/** Statistics painted from the season record: no period, playlist or display style. */
+	/** Statistics painted from the season record: no period or display style; the playlist picks the board. */
 	const RANK_METRICS = ["rank", "peak-rank"];
 	/** Labels and documented order of the statistics the "next statistic" step walks. */
 	const METRIC_NAMES = {
@@ -195,7 +195,7 @@
 	function applyPressAction() {
 		const field = Array.isArray(currentSettings.cycleFields) ? currentSettings.cycleFields[0] : undefined;
 		const metric = typeof currentSettings.metric === "string" ? currentSettings.metric : "kd";
-		const usable = RANK_METRICS.includes(metric) ? ["refresh", "metric"] : null;
+		const usable = RANK_METRICS.includes(metric) ? ["refresh", "metric", "playlist"] : null;
 		const value = currentSettings.pressCycle === true && typeof field === "string" ? field : "refresh";
 		elements.pressAction.value = usable && !usable.includes(value) ? "refresh" : value;
 	}
@@ -214,25 +214,23 @@
 
 	/**
 	 * Hides controls the selected statistic cannot use: rank keys ignore period and
-	 * playlist, and only a few statistics can be drawn as a gauge ring.
+	 * display style, and only a few statistics can be drawn as a gauge ring. Their
+	 * playlist stays visible because it selects the Ranked Flex or Solo/Duo board.
 	 */
 	function applySupport(settings) {
 		const metric = typeof settings.metric === "string" ? settings.metric : "kd";
 		const rank = RANK_METRICS.includes(metric);
 		const gaugeMetric = GAUGE_METRICS.includes(metric);
 		elements.periodItem.hidden = rank;
-		elements.playlistItem.hidden = rank;
 		elements.displayItem.hidden = rank;
 		elements.rankNote.hidden = !rank;
 		elements.displayGaugeOption.hidden = !gaugeMetric;
 		elements.displayGaugeOption.disabled = !gaugeMetric;
 		elements.pressPeriodOption.hidden = rank;
-		elements.pressPlaylistOption.hidden = rank;
 		elements.pressDisplayOption.hidden = rank;
 
 		const field = Array.isArray(settings.cycleFields) ? settings.cycleFields[0] : undefined;
-		const unsupportedPress =
-			rank && settings.pressCycle === true && ["period", "playlist", "displayStyle"].includes(field);
+		const unsupportedPress = rank && settings.pressCycle === true && ["period", "displayStyle"].includes(field);
 		if (unsupportedPress) void saveActionSettings({ pressCycle: false, cycleFields: [] });
 	}
 

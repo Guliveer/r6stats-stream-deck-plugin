@@ -380,7 +380,9 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 	): Promise<void> {
 		const settings = runtime.settings;
 		const peak = metric === "peak-rank";
-		const rank = peak ? await this.service.getPeakRank(profileId) : await this.service.getCurrentRank(profileId);
+		const rank = peak
+			? await this.service.getPeakRank(profileId, settings.playlist)
+			: await this.service.getCurrentRank(profileId, settings.playlist);
 		if (generation !== runtime.generation) return;
 		// The rank badge is a bitmap, not an SVG frame: stop any value flipbook and
 		// forget the old view so switching back does not animate from stale data.

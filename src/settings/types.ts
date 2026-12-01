@@ -79,13 +79,24 @@ export const PERIOD_NAMES: Record<PeriodId, string> = {
 	season: "Current season",
 };
 
-export const PLAYLIST_FILTERS = ["all", "ranked", "quick-match", "unranked"] as const;
+export const PLAYLIST_FILTERS = [
+	"all",
+	"ranked",
+	"ranked-solo",
+	"legend-division",
+	"any-ranked",
+	"quick-match",
+	"unranked",
+] as const;
 
 export type PlaylistFilter = (typeof PLAYLIST_FILTERS)[number];
 
 export const PLAYLIST_NAMES: Record<PlaylistFilter, string> = {
 	all: "All playlists",
-	ranked: "Ranked",
+	ranked: "Flex",
+	"ranked-solo": "Solo/Duo",
+	"legend-division": "Legend",
+	"any-ranked": "Any Ranked",
 	"quick-match": "Quick match",
 	unranked: "Unranked",
 };
@@ -94,6 +105,9 @@ export const PLAYLIST_NAMES: Record<PlaylistFilter, string> = {
 export const PLAYLIST_CAPTIONS: Record<PlaylistFilter, string> = {
 	all: "",
 	ranked: "RANKED",
+	"ranked-solo": "SOLO/DUO",
+	"legend-division": "LEGEND",
+	"any-ranked": "ANY RANKED",
 	"quick-match": "QUICK MATCH",
 	unranked: "UNRANKED",
 };

@@ -23,16 +23,23 @@ import {
 	type NormalizedGlobalSettings,
 } from "../settings/types";
 import type { StatisticsService } from "../statistics/service";
-import type { CurrentRank } from "../statistics/ranks";
+import { rankRotation, type CurrentRank } from "../statistics/ranks";
 import { createSharedService, sharedClient } from "../shared";
 import { RANK_INFOBAR_UUID } from "./ids";
 import { parsePiRequest } from "./pi-messages";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
 
+/** Any Ranked alternates between the two boards; the minimum is 3 seconds. */
+
 interface RankRuntime {
 	action: NeoInfobarAction<RankInfobarSettings>;
 	settings: NormalizedRankSettings;
 	timer: ReturnType<typeof setTimeout> | undefined;
+	/** Interval that flips between the ranked boards while Any Ranked is selected. */
+	rotationTimer: ReturnType<typeof setInterval> | undefined;
+	/** Ranks of the boards the bar rotates through, and the one on the bar now. */
+	rotatingRanks: CurrentRank[] | undefined;
+	rotatingIndex: number;
 	layout: string | undefined;
 	lastFeedback: string | undefined;
 	busy: boolean;
@@ -79,6 +86,9 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 			action: ev.action,
 			settings: normalizeRankSettings(ev.payload.settings),
 			timer: undefined,
+			rotationTimer: undefined,
+			rotatingRanks: undefined,
+			rotatingIndex: 0,
 			layout: undefined,
 			lastFeedback: undefined,
 			busy: false,
@@ -178,6 +188,46 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 			clearTimeout(runtime.timer);
 			runtime.timer = undefined;
 		}
+		if (runtime) this.stopRotation(runtime);
+	}
+
+	private stopRotation(runtime: RankRuntime): void {
+		if (!runtime.rotationTimer) return;
+		clearInterval(runtime.rotationTimer);
+		runtime.rotationTimer = undefined;
+	}
+
+	/** Drops the rotating ranks so a later repaint cannot reuse a stale board set. */
+	private resetRotation(runtime: RankRuntime): void {
+		this.stopRotation(runtime);
+		runtime.rotatingRanks = undefined;
+		runtime.rotatingIndex = 0;
+	}
+
+	/**
+	 * Any Ranked has no single rank, so the bar alternates the two boards from data
+	 * it already holds: a flip costs no request and happens every 3 seconds.
+	 */
+	private startRotation(runtime: RankRuntime): void {
+		this.stopRotation(runtime);
+		const ranks = runtime.rotatingRanks;
+		if (!ranks || ranks.length < 2) return;
+		runtime.rotationTimer = setInterval(() => {
+			if (runtime.disposed || runtime.busy) return;
+			runtime.rotatingIndex = (runtime.rotatingIndex + 1) % ranks.length;
+			const rank = ranks[runtime.rotatingIndex];
+			if (!rank) return;
+			void this.paint(
+				runtime,
+				buildRankPresentation({
+					settings: runtime.settings,
+					state: "ready",
+					rank,
+					pluginAccent: this.globals.accentColor,
+				}),
+			);
+		}, runtime.settings.rotateSeconds * 1000);
+		runtime.rotationTimer.unref?.();
 	}
 
 	private schedule(id: string, retryAfterSeconds?: number): void {
@@ -225,6 +275,7 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 
 		try {
 			if (!target.profileId) {
+				this.resetRotation(runtime);
 				await this.paint(
 					runtime,
 					buildRankPresentation({
@@ -243,9 +294,24 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 				);
 			}
 
-			const rank = await this.service.getCurrentRank(target.profileId);
+			// Any Ranked has no single rank: both boards are fetched and the bar
+			// alternates them, starting with Flex.
+			const rotation =
+				settings.playlist === "any-ranked"
+					? rankRotation(
+							await Promise.all([
+								this.service.getCurrentRank(target.profileId, "ranked"),
+								this.service.getCurrentRank(target.profileId, "ranked-solo"),
+								this.service.getCurrentRank(target.profileId, "legend-division"),
+							]),
+						)
+					: undefined;
+			const rank = rotation ? rotation[0] : await this.service.getCurrentRank(target.profileId, settings.playlist);
 			if (generation !== runtime.generation) return { ok: false };
 
+			runtime.rotatingRanks = rotation;
+			runtime.rotatingIndex = 0;
+			if (!rotation) this.stopRotation(runtime);
 			runtime.rank = rank;
 			await this.paint(
 				runtime,
@@ -256,9 +322,11 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 					pluginAccent: globals.accentColor,
 				}),
 			);
+			this.startRotation(runtime);
 			return { ok: true };
 		} catch (error) {
 			if (generation !== runtime.generation) return { ok: false };
+			this.resetRotation(runtime);
 			const message = isStatsApiError(error) ? describeApiError(error) : "Unexpected error.";
 			await this.paint(
 				runtime,

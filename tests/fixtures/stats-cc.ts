@@ -63,11 +63,23 @@ export const configFixture: ConfigEntity = {
 			is_filterable: true,
 			leaderboard: { board: "top_of_the_ladder", by_region: true, stats: ["position", "rp"] },
 		},
+		"ranked-solo": {
+			slug: "ranked-solo",
+			display: "Ranked Solo/Duo",
+			is_filterable: true,
+			leaderboard: { board: "ranked_solo", by_region: false, stats: ["rp", "wins", "losses"] },
+		},
 		"quick-match": {
 			slug: "quick-match",
 			display: "Quick Match",
 			is_filterable: true,
 			leaderboard: { board: "wins", by_region: false, stats: ["wins"] },
+		},
+		"legend-division": {
+			slug: "legend-division",
+			display: "Legend Division",
+			is_filterable: true,
+			leaderboard: { board: "top_of_the_ladder", by_region: true, stats: ["position", "rp"] },
 		},
 	},
 	modes: {
@@ -94,6 +106,7 @@ export const configFixture: ConfigEntity = {
 	ranks: {
 		"v7-gold-ii": { slug: "v7-gold-ii", display: "Gold II", tier: "gold" },
 		"v7-champion-i": { slug: "v7-champion-i", display: "Champion I", tier: "champion" },
+		"legend-division": { slug: "legend-division", display: "Legend", tier: "champion" },
 	},
 };
 
@@ -118,6 +131,10 @@ export interface MatchOverrides {
 	kills?: number;
 	deaths?: number;
 	headshots?: number;
+	/** Legend Division match: that ladder publishes its points in `legend_session`. */
+	legendDelta?: number;
+	/** Ranked Solo/Duo match: its points live in `ranked_solo_session`. */
+	soloDelta?: number;
 }
 
 /** One `GET /v2/profiles/{id}/matches` row. */
@@ -147,15 +164,42 @@ export function makeMatch(overrides: MatchOverrides = {}): ProfileMatchEntity {
 			headshots: overrides.headshots ?? 4,
 			assists: 2,
 		},
-		ranked_session: {
-			created_at: "2025-07-14T17:10:00Z",
-			wins: 2,
-			losses: 1,
-			abandons: 0,
-			rank: "v7-gold-ii",
-			rank_points: 3612,
-			rank_points_delta: 87,
-		},
+		// Each ranked board publishes its own session object.
+		...(overrides.legendDelta !== undefined
+			? {
+					legend_session: {
+						created_at: "2025-07-14T18:45:00Z",
+						wins: 0,
+						losses: 1,
+						abandons: 0,
+						rank: "legend-division",
+						rank_points: 4921,
+						rank_points_delta: overrides.legendDelta,
+					},
+				}
+			: overrides.soloDelta !== undefined
+				? {
+						ranked_solo_session: {
+							created_at: "2025-07-14T18:45:00Z",
+							wins: 0,
+							losses: 1,
+							abandons: 0,
+							rank: "v7-platinum-iv",
+							rank_points: 3100,
+							rank_points_delta: overrides.soloDelta,
+						},
+					}
+				: {
+						ranked_session: {
+							created_at: "2025-07-14T17:10:00Z",
+							wins: 2,
+							losses: 1,
+							abandons: 0,
+							rank: "v7-gold-ii",
+							rank_points: 3612,
+							rank_points_delta: 87,
+						},
+					}),
 	};
 }
 
@@ -210,6 +254,18 @@ export const profileFixture: FullProfileEntity = {
 			max_rank_points: 4508,
 		},
 	},
+	// Ranked Solo/Duo board, added by Operation Vital Signal (Y11S4).
+	ranked_solo_season_records: {
+		"system-override": {
+			season: "system-override",
+			rank: "v7-champion-i",
+			max_rank: "v7-champion-i",
+			rank_points: 1204,
+			max_rank_points: 1204,
+		},
+	},
+	// Legend Division: empty for a player outside the solo-queue ladder.
+	legend_season_records: {},
 };
 
 export const PROFILE_ID_FIXTURE = PROFILE_ID;

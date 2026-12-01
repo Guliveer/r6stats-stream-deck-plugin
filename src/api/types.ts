@@ -158,10 +158,26 @@ export interface RankedSeasonSessionEntity {
 	top_rank_position_delta?: number | null;
 }
 
+/** Ranked season session of a Legend Division match: that ladder keeps its own points. */
+export interface LegendSessionEntity {
+	created_at?: string;
+	wins?: number;
+	losses?: number;
+	abandons?: number;
+	rank?: string;
+	rank_points?: number | null;
+	rank_points_delta?: number | null;
+	position?: number | null;
+	position_delta?: number | null;
+}
+
 export interface ProfileMatchEntity extends BaseMatchEntity {
 	player_summary: MatchPlayerSummaryEntity;
+	/** Ranked (Flex) session of the match. */
 	ranked_session?: RankedSeasonSessionEntity | null;
-	legend_session?: unknown;
+	/** Ranked Solo/Duo session: the split ladder publishes its own object. */
+	ranked_solo_session?: RankedSeasonSessionEntity | null;
+	legend_session?: LegendSessionEntity | null;
 }
 
 export interface RankedSeasonRecordEntity {
@@ -211,7 +227,18 @@ export interface FullProfileEntity extends BaseProfileEntity {
 	last_played_at?: string | null;
 	updated_at?: string | null;
 	username_history: Array<{ username: string; first_seen_at?: string | null }>;
+	/** Ranked Flex season records, keyed by season slug. */
 	ranked_season_records: Record<string, RankedSeasonRecordEntity>;
+	/**
+	 * Ranked Solo/Duo season records, added with Operation Vital Signal (Y11S4) when
+	 * Ranked split into two boards. Absent on responses cached before the split.
+	 */
+	ranked_solo_season_records?: Record<string, RankedSeasonRecordEntity>;
+	/**
+	 * Legend Division season records: the solo-queue ladder above Champion keeps its
+	 * own points and leaderboard position. Empty for players outside it.
+	 */
+	legend_season_records?: Record<string, RankedSeasonRecordEntity>;
 }
 
 /** `GET /v2/profiles/search` row. */

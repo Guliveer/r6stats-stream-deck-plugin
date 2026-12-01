@@ -13,7 +13,7 @@ import type { GaugePreset, NormalizedGlobalSettings, MetricId, PeriodId, Playlis
 import { aggregateHeadshots, type HeadshotTotals } from "./aggregate";
 import { metricBounds, type MetricBounds } from "./extremes";
 import { computeMetric, type MetricResult } from "./metrics";
-import { currentSeason, isRpTracked, resolvePlaylistSlug } from "./playlists";
+import { currentSeason, isRpTracked, playlistSlugs } from "./playlists";
 import { currentRankFrom, peakRankFrom, type CurrentRank, type PeakRank } from "./ranks";
 import { resolveRangeWindow, resolveWindow, type TimeWindow } from "./periods";
 
@@ -86,6 +86,11 @@ function parseTimestamp(value: string | undefined): number | undefined {
 	return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
+/** End of a match, falling back to its start; used to order merged boards. */
+function matchTimestamp(match: ProfileMatchEntity): number | undefined {
+	return parseTimestamp(match.ended_at) ?? parseTimestamp(match.started_at);
+}
+
 /**
  * Fetches reference data and per-window statistics, caches them and turns them
  * into metric results. API access, caching and metric math stay in separate modules.
@@ -141,15 +146,15 @@ export class StatisticsService {
 	 * Rank of the season Stats.CC marks as current, for the Neo info bar. Uses the
 	 * cached profile and config, so several info bars share one request.
 	 */
-	async getCurrentRank(profileId: string): Promise<CurrentRank> {
+	async getCurrentRank(profileId: string, playlist: PlaylistFilter = "ranked"): Promise<CurrentRank> {
 		const [profile, config] = await Promise.all([this.getProfile(profileId), this.getConfig()]);
-		return currentRankFrom(profile, config);
+		return currentRankFrom(profile, config, playlist);
 	}
 
 	/** Peak rank of the current season, for the statistic key's rank metrics. */
-	async getPeakRank(profileId: string): Promise<PeakRank> {
+	async getPeakRank(profileId: string, playlist: PlaylistFilter = "ranked"): Promise<PeakRank> {
 		const [profile, config] = await Promise.all([this.getProfile(profileId), this.getConfig()]);
-		return peakRankFrom(profile, config);
+		return peakRankFrom(profile, config, playlist);
 	}
 
 	/**
@@ -165,11 +170,11 @@ export class StatisticsService {
 		timezone: string,
 	): Promise<MetricBounds | undefined> {
 		const config = await this.getConfig();
-		const playlistSlug = resolvePlaylistSlug(playlist, config);
+		const slugs = playlistSlugs(playlist, config);
 		const seasonStart = currentSeason(config)?.started_at;
 		return this.loadBounds(
 			{ profileId, metric, period: "24h", playlist, timezone, boundsRange: range },
-			playlistSlug,
+			slugs,
 			config.constants.slugs.current_season,
 			seasonStart,
 			config,
@@ -182,12 +187,101 @@ export class StatisticsService {
 	 */
 	async getLastMatch(profileId: string, playlist: PlaylistFilter): Promise<ProfileMatchEntity | null> {
 		const config = await this.getConfig();
-		const playlistSlug = resolvePlaylistSlug(playlist, config);
+		const slugs = playlistSlugs(playlist, config);
+		if (slugs.length <= 1) return this.loadLastMatch(profileId, slugs[0]);
+
+		// No playlist combines the boards, so each is asked and the newest wins.
+		const matches = (await Promise.all(slugs.map((slug) => this.loadLastMatch(profileId, slug)))).filter(
+			(match): match is ProfileMatchEntity => match !== null,
+		);
+		matches.sort((a, b) => (matchTimestamp(b) ?? 0) - (matchTimestamp(a) ?? 0));
+		return matches[0] ?? null;
+	}
+
+	private async loadLastMatch(profileId: string, playlistSlug: string | undefined): Promise<ProfileMatchEntity | null> {
 		const key = `lastmatch:${profileId}:${playlistSlug ?? "*"}`;
 		const matches = await this.cache.getOrLoad(key, this.cacheTtlMs, () =>
 			this.client.getMatches({ profileId, playlist: playlistSlug, limit: 1 }),
 		);
-		return matches[0] ?? null;
+		// The filter is applied again here: a row from another board must never be
+		// shown as this board's last match.
+		if (!playlistSlug) return matches[0] ?? null;
+		return matches.find((match) => match.playlist === playlistSlug) ?? null;
+	}
+
+	/**
+	 * Summary for one or more boards. Stats.CC accepts a single playlist filter, so
+	 * Any Ranked adds the two ranked boards' counters together instead. The streak
+	 * is never combined: the merged value follows the board the newest match came
+	 * from, because a run can only be read from the history it belongs to.
+	 */
+	private async summaryFor(
+		profileId: string,
+		slugs: readonly string[],
+		window: TimeWindow,
+		withStreak: boolean,
+	): Promise<ProfileSummaryEntity> {
+		if (slugs.length === 0) return this.getSummary(profileId, undefined, window);
+		if (slugs.length === 1) return this.getSummary(profileId, slugs[0], window);
+
+		const summaries = await Promise.all(slugs.map((slug) => this.getSummary(profileId, slug, window)));
+		const merged = summaries.reduce<ProfileSummaryEntity>(
+			(total, summary) => ({
+				matches: total.matches + summary.matches,
+				wins: total.wins + summary.wins,
+				losses: total.losses + summary.losses,
+				abandons: total.abandons + summary.abandons,
+				draws: total.draws + summary.draws,
+				kills: total.kills + summary.kills,
+				deaths: total.deaths + summary.deaths,
+				rank_points_delta: total.rank_points_delta + summary.rank_points_delta,
+				streak: total.streak,
+			}),
+			emptySummary(),
+		);
+		if (withStreak) merged.streak = await this.newestBoardStreak(profileId, slugs, summaries);
+		return merged;
+	}
+
+	/** Streak reported by the board of the most recent ranked match. */
+	private async newestBoardStreak(
+		profileId: string,
+		slugs: readonly string[],
+		summaries: readonly ProfileSummaryEntity[],
+	): Promise<number> {
+		const matches = await Promise.all(slugs.map((slug) => this.loadLastMatch(profileId, slug)));
+		let newest = Number.NEGATIVE_INFINITY;
+		let index = 0;
+		matches.forEach((match, position) => {
+			const timestamp = match ? matchTimestamp(match) : undefined;
+			if (timestamp !== undefined && timestamp > newest) {
+				newest = timestamp;
+				index = position;
+			}
+		});
+		return summaries[index]?.streak ?? 0;
+	}
+
+	/** Match history of one or more boards, newest first and without duplicates. */
+	private async matchesFor(
+		profileId: string,
+		slugs: readonly string[],
+		seasonSlug: string | undefined,
+		window: WindowBounds,
+	): Promise<MatchPageResult> {
+		if (slugs.length <= 1) return this.getMatchesForWindow(profileId, slugs[0], seasonSlug, window);
+
+		const pages = await Promise.all(slugs.map((slug) => this.getMatchesForWindow(profileId, slug, seasonSlug, window)));
+		const seen = new Set<string>();
+		const matches = pages
+			.flatMap((page) => page.matches)
+			.filter((match) => {
+				if (seen.has(match.id)) return false;
+				seen.add(match.id);
+				return true;
+			});
+		matches.sort((a, b) => (matchTimestamp(b) ?? 0) - (matchTimestamp(a) ?? 0));
+		return { matches, complete: pages.every((page) => page.complete) };
 	}
 
 	/** Profile search, used by the property inspector. */
@@ -198,7 +292,7 @@ export class StatisticsService {
 	 */
 	private async loadBounds(
 		request: MetricRequest,
-		playlistSlug: string | undefined,
+		slugs: readonly string[],
 		currentSeasonSlug: string,
 		seasonStart: string | undefined,
 		config: ConfigEntity,
@@ -207,16 +301,17 @@ export class StatisticsService {
 		if (!range) return undefined;
 		const window = resolveRangeWindow(range, this.now(), request.timezone, seasonStart);
 		if (!window) return undefined;
-		const history = await this.getMatchesForWindow(
+		const history = await this.matchesFor(
 			request.profileId,
-			playlistSlug,
+			slugs,
 			range === "season" ? currentSeasonSlug : undefined,
 			window,
 		);
 		return metricBounds(history.matches, {
 			start: window.start,
 			end: window.end,
-			playlistSlug,
+			// A merged history already holds only the selected boards.
+			playlistSlug: slugs.length === 1 ? slugs[0] : undefined,
 			excludedEndReasons: [
 				config.constants.slugs.canceled_end_game_reason,
 				config.constants.slugs.voided_end_game_reason,
@@ -312,7 +407,7 @@ export class StatisticsService {
 	 */
 	async evaluate(request: MetricRequest): Promise<MetricResponse> {
 		const config = await this.getConfig();
-		const playlistSlug = resolvePlaylistSlug(request.playlist, config);
+		const slugs = playlistSlugs(request.playlist, config);
 
 		const currentSeasonSlug = config.constants.slugs.current_season;
 		const seasonStart = currentSeason(config)?.started_at;
@@ -335,9 +430,9 @@ export class StatisticsService {
 		// together so a gauge key waits for one round trip instead of two.
 		const [history, bounds] = await Promise.all([
 			request.metric === "headshot-percentage"
-				? this.getMatchesForWindow(request.profileId, playlistSlug, seasonSlug, window)
+				? this.matchesFor(request.profileId, slugs, seasonSlug, window)
 				: Promise.resolve(undefined),
-			this.loadBounds(request, playlistSlug, currentSeasonSlug, seasonStart, config),
+			this.loadBounds(request, slugs, currentSeasonSlug, seasonStart, config),
 		]);
 
 		if (request.metric === "headshot-percentage") {
@@ -346,7 +441,7 @@ export class StatisticsService {
 			const totals = aggregateHeadshots(matches, {
 				start: window.start,
 				end: window.end,
-				playlistSlug,
+				playlistSlug: slugs.length === 1 ? slugs[0] : undefined,
 				excludedEndReasons: [
 					config.constants.slugs.canceled_end_game_reason,
 					config.constants.slugs.voided_end_game_reason,
@@ -366,7 +461,7 @@ export class StatisticsService {
 			};
 		}
 
-		const summary = await this.getSummary(request.profileId, playlistSlug, window);
+		const summary = await this.summaryFor(request.profileId, slugs, window, request.metric === "streak");
 		return {
 			metric: request.metric,
 			period: request.period,

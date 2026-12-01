@@ -61,8 +61,9 @@ they reuse the player you just selected.
 
 Also included:
 
-- **Per-key everything:** statistic, period, playlist, display style, gauge range, background colour,
-  refresh override, click behaviour and an optional player/platform override.
+- **Per-key everything:** statistic, period, playlist (Flex, Solo/Duo, Legend, Any Ranked, Quick match,
+  Unranked or all), display style, gauge range, background colour, refresh override, click behaviour and
+  an optional player/platform override.
 - **Gauge ring:** any single-number metric on a ring, against the last 7 days, 30 days, the season, all
   time or your own minimum and maximum.
 - **Restrained motion:** gauge sweeps, counting values and a one-frame change tint. **Full**, **Subtle**
@@ -84,7 +85,7 @@ Also included:
 npm install
 npm run link      # registers the plugin folder with Stream Deck (once)
 npm run watch     # builds on change and restarts the plugin in Stream Deck
-npm test          # 288 tests, no API key needed
+npm test          # 319 tests, no API key needed
 ```
 
 Every setting, calculation, rendering detail, known limitation and the release process live in

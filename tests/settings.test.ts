@@ -66,6 +66,10 @@ describe("normalizeKeySettings", () => {
 		});
 	});
 
+	it("keeps the Ranked Solo/Duo playlist added with Operation Vital Signal", () => {
+		expect(normalizeKeySettings({ playlist: "ranked-solo" }).playlist).toBe("ranked-solo");
+	});
+
 	it("keeps a valid gauge range and reads its bounds", () => {
 		expect(normalizeKeySettings({ gaugeRange: "manual" }).gaugeRange).toBe("manual");
 		expect(normalizeKeySettings({ gaugeRange: "all-time" }).gaugeRange).toBe("all-time");

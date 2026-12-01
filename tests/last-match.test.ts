@@ -40,6 +40,18 @@ describe("summarizeMatch", () => {
 		expect(summary.values.rp).toBe("—");
 	});
 
+	it("reads the RP of a Solo/Duo match from its own session", () => {
+		const summary = summarizeMatch(makeMatch({ playlist: "ranked-solo", soloDelta: -5 }), configFixture);
+		expect(summary.values.rp).toBe("-5");
+		expect(matchCaption(summary, "rp")).toBe("SOLO/DUO");
+	});
+
+	it("reads the RP of a Legend Division match from its own session", () => {
+		const summary = summarizeMatch(makeMatch({ playlist: "legend-division", legendDelta: -30 }), configFixture);
+		expect(summary.values.rp).toBe("-30");
+		expect(matchCaption(summary, "rp")).toBe("LEGEND");
+	});
+
 	it("humanizes unknown slugs", () => {
 		const match = makeMatch();
 		match.map = "fortress";
@@ -79,7 +91,12 @@ describe("matchCaption", () => {
 		const summary = summarizeMatch(makeMatch(), configFixture);
 		expect(matchCaption(summary, "kills")).toBe("CLUB HOUSE · WIN");
 		expect(matchCaption(summary, "map")).toBe("WIN");
-		expect(matchCaption(summary, "rp")).toBe("RANKED");
+		expect(matchCaption(summary, "rp")).toBe("FLEX");
+	});
+
+	it("names the board the RP belongs to", () => {
+		const solo = summarizeMatch(makeMatch({ playlist: "ranked-solo" }), configFixture);
+		expect(matchCaption(solo, "rp")).toBe("SOLO/DUO");
 	});
 });
 

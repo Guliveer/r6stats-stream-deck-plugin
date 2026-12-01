@@ -1,70 +1,31 @@
 /*
- * Stats CC Dark — the property inspector side of the DESIGN.md design system.
+ * Native Stream Deck property inspector styling.
  *
- * Flat dark surfaces, gold reserved for the primary action and emphasis, 6px
- * controls, 8px cards and motion short enough to read as feedback rather than
- * decoration. Nothing here reaches the network, so Roboto falls back to the
- * system UI font when it is not installed.
+ * The colours, metrics and type are the ones the Stream Deck app and the
+ * bundled sdpi-components use, so the inspector sits in the app instead of
+ * carrying a look of its own: 9pt Segoe UI, #2d2d2d window, #3d3d3d inputs,
+ * #969696 labels, 30px controls and 3px corners. The key faces keep their own
+ * design; only the settings panel is native.
  */
 :root {
 	color-scheme: dark;
 
-	/* Palette (DESIGN.md → colors) */
-	--sc-primary: #d9ba87;
-	--sc-primary-strong: #c7a96d;
-	--sc-secondary: #232324;
-	--sc-tertiary: #2b2b2c;
-	--sc-neutral: #19191a;
-	--sc-surface: #232324;
-	--sc-surface-elevated: #2f2f31;
-	--sc-on-surface: #ffffff;
-	--sc-on-surface-muted: #bfbfbf;
-	--sc-border: #374151;
-	--sc-border-soft: #282829;
-	--sc-overlay: #00000080;
-	--sc-error: #d95c5c;
-
-	/* Semantic tones; success stays muted so it never competes with the gold. */
-	--sc-ok: #a9cba6;
-	--sc-warn: #d9ba87;
-
-	/* Shape (DESIGN.md → rounded) */
-	--sc-radius-sm: 4px;
-	--sc-radius-md: 6px;
-	--sc-radius-lg: 8px;
-	--sc-radius-full: 9999px;
-
-	/* Spacing (DESIGN.md → spacing) */
-	--sc-space-xs: 8px;
-	--sc-space-sm: 16px;
-	--sc-space-md: 24px;
-
-	/* Type (DESIGN.md → typography) */
-	--sc-font: Roboto, "Segoe UI", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
-	--sc-text-body: 12.5px;
-	--sc-text-label: 11px;
-	--sc-text-note: 11.5px;
-
-	/* Motion: one curve, three durations, shared by every control. */
-	--sc-ease: cubic-bezier(0.22, 1, 0.36, 1);
-	--sc-fast: 120ms;
-	--sc-base: 180ms;
-	--sc-slow: 260ms;
-
-	/* Backwards-compatible names used by the inspector scripts and pages. */
-	--pi-bg: var(--sc-neutral);
-	--pi-panel: var(--sc-surface);
-	--pi-border: var(--sc-border);
-	--pi-input: var(--sc-secondary);
-	--pi-input-border: var(--sc-border);
-	--pi-text: var(--sc-on-surface);
-	--pi-muted: var(--sc-on-surface-muted);
-	--pi-accent: var(--sc-primary);
-	--pi-ok: var(--sc-ok);
-	--pi-warn: var(--sc-warn);
-	--pi-error: var(--sc-error);
-	--pi-radius: var(--sc-radius-lg);
-	--pi-control: 32px;
+	--pi-bg: #2d2d2d;
+	--pi-input: #3d3d3d;
+	--pi-input-hover: #4c4c4c;
+	--pi-border: #3d3d3d;
+	--pi-border-strong: #969696;
+	--pi-separator: #3a3a3a;
+	--pi-text: #d8d8d8;
+	--pi-muted: #969696;
+	--pi-hover: #464646;
+	--pi-pressed: #646464;
+	--pi-ok: #a3c9a3;
+	--pi-warn: #e0c080;
+	--pi-error: #e07b7b;
+	--pi-radius: 3px;
+	--pi-control: 30px;
+	--pi-font: "Segoe UI", Arial, Roboto, Helvetica, sans-serif;
 }
 
 * {
@@ -75,28 +36,22 @@ html,
 body {
 	margin: 0;
 	padding: 0;
-	background: var(--sc-neutral);
-	color: var(--sc-on-surface);
-	font-family: var(--sc-font);
-	font-size: var(--sc-text-body);
-	line-height: 1.5;
+	background: var(--pi-bg);
+	color: var(--pi-text);
+	font-family: var(--pi-font);
+	font-size: 9pt;
+	line-height: 1.45;
 	-webkit-font-smoothing: antialiased;
-	text-rendering: optimizeLegibility;
-}
-
-::selection {
-	background: rgb(217 186 135 / 0.28);
-	color: var(--sc-on-surface);
 }
 
 [hidden] {
 	display: none !important;
 }
 
-/* Slim, quiet scrollbars: the panel is narrow and mostly chrome-free. */
+/* Plain, system-coloured scrollbars: the panel is a native window. */
 * {
 	scrollbar-width: thin;
-	scrollbar-color: var(--sc-border) transparent;
+	scrollbar-color: #646464 var(--pi-bg);
 }
 
 ::-webkit-scrollbar {
@@ -105,79 +60,55 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-	background: transparent;
+	background: var(--pi-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-	background: var(--sc-border);
-	border: 3px solid var(--sc-neutral);
-	border-radius: var(--sc-radius-full);
+	background: #646464;
+	border: 2px solid var(--pi-bg);
+	border-radius: var(--pi-radius);
 }
 
-::-webkit-scrollbar-thumb:hover {
-	background: #4a5568;
+::selection {
+	background: #264f78;
+	color: #ffffff;
 }
 
 .pi {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 12px 10px 24px;
+	padding: 0 0 8px;
 }
 
-/* Cards: flat surface, thin border, no shadow. */
+/* Sections are flat groups separated by a hairline, like the app's own panels. */
 .pi-section {
-	background: var(--sc-surface);
-	border: 1px solid var(--sc-border-soft);
-	border-radius: var(--sc-radius-lg);
-	padding: 14px;
-	animation: sc-section-in var(--sc-slow) var(--sc-ease) both;
+	padding: 10px 8px 12px;
+	border-bottom: 1px solid var(--pi-separator);
 }
 
-.pi-section:nth-child(2) {
-	animation-delay: 40ms;
+.pi-section:last-child {
+	border-bottom: 0;
 }
 
-.pi-section:nth-child(3) {
-	animation-delay: 80ms;
-}
-
-.pi-section:nth-child(n + 4) {
-	animation-delay: 120ms;
-}
-
-/* Section labels: uppercase, tracked, with a gold tick as the only ornament. */
 .pi-heading {
-	display: flex;
-	align-items: center;
-	gap: var(--sc-space-xs);
-	margin: 0 0 var(--sc-space-xs);
-	padding-left: 9px;
-	position: relative;
-	font-size: var(--sc-text-label);
-	font-weight: 700;
-	letter-spacing: 1.5px;
-	text-transform: uppercase;
-	color: var(--sc-on-surface-muted);
+	margin: 0 0 6px;
+	padding: 0;
+	font-size: 9pt;
+	font-weight: 600;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--pi-text);
 }
 
-.pi-heading::before {
-	content: "";
-	position: absolute;
-	left: 0;
-	top: 50%;
-	width: 2px;
-	height: 12px;
-	margin-top: -6px;
-	border-radius: var(--sc-radius-full);
-	background: var(--sc-primary);
+.pi-note {
+	margin: 6px 0 0;
+	color: var(--pi-muted);
+	font-size: 9pt;
+	line-height: 1.45;
 }
 
-.pi-heading::after {
-	content: "";
-	flex: 1 1 auto;
-	height: 1px;
-	background: linear-gradient(90deg, var(--sc-border), transparent);
+.pi-note--lead {
+	margin: 0 0 2px;
 }
 
 /* Controls */
@@ -186,93 +117,88 @@ body {
 	width: 100%;
 	min-width: 0;
 	height: var(--pi-control);
-	background: var(--sc-secondary);
-	color: var(--sc-on-surface);
-	border: 1px solid var(--sc-border);
-	border-radius: var(--sc-radius-md);
-	padding: 0 10px;
-	font-size: var(--sc-text-body);
+	background: var(--pi-input);
+	color: var(--pi-text);
+	border: 1px solid var(--pi-input);
+	border-radius: var(--pi-radius);
+	padding: 0 8px;
 	font-family: inherit;
-	transition:
-		border-color var(--sc-fast) ease,
-		background-color var(--sc-fast) ease,
-		box-shadow var(--sc-fast) ease;
+	font-size: 9pt;
 }
 
 .pi-input:hover:not(:disabled) {
-	border-color: #4a5568;
-	background: var(--sc-tertiary);
+	border-color: var(--pi-input-hover);
 }
 
 .pi-input:focus,
 .pi-input:focus-visible {
 	outline: none;
-	border-color: var(--sc-primary);
-	box-shadow: 0 0 0 2px rgb(217 186 135 / 0.2);
+	border-color: var(--pi-border-strong);
 }
 
 .pi-input:disabled {
-	opacity: 0.45;
+	opacity: 0.5;
 	cursor: default;
 }
 
 .pi-input::placeholder {
-	color: #8c8c8e;
+	color: #8a8a8a;
 }
 
 select.pi-input {
+	appearance: none;
 	cursor: pointer;
-	padding-right: 6px;
+	padding-right: 24px;
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23969696' stroke-width='1.4'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 8px center;
+}
+
+select.pi-input option {
+	background: var(--pi-input);
+	color: var(--pi-text);
 }
 
 .pi-row {
 	display: flex;
-	gap: var(--sc-space-xs);
+	gap: 6px;
 	align-items: center;
-	margin-top: var(--sc-space-xs);
+	margin-top: 6px;
 }
 
 .pi-row--tight {
 	margin-top: 0;
-	flex-wrap: nowrap;
 }
 
-/* Buttons: surface by default, one gold primary per card. */
+/* Buttons follow the app: dark surface, grey outline, no accent colour. */
 .pi-button {
 	flex: 1 1 auto;
 	min-height: var(--pi-control);
-	background: var(--sc-surface-elevated);
-	color: var(--sc-on-surface);
-	border: 1px solid var(--sc-border);
-	border-radius: var(--sc-radius-md);
-	padding: 0 12px;
-	font-size: 12px;
-	font-weight: 500;
+	background: var(--pi-bg);
+	color: var(--pi-text);
+	border: 1px solid var(--pi-border-strong);
+	border-radius: var(--pi-radius);
+	padding: 0 10px;
 	font-family: inherit;
-	letter-spacing: 0.2px;
+	font-size: 9pt;
+	font-weight: 400;
 	cursor: pointer;
 	white-space: nowrap;
-	transition:
-		background-color var(--sc-fast) ease,
-		border-color var(--sc-fast) ease,
-		color var(--sc-fast) ease,
-		transform var(--sc-fast) ease;
 }
 
 .pi-button:hover:not(:disabled) {
-	background: #38383b;
-	border-color: #4a5568;
-}
-
-.pi-button:focus-visible {
-	outline: none;
-	border-color: var(--sc-primary);
-	box-shadow: 0 0 0 2px rgb(217 186 135 / 0.2);
+	background: var(--pi-hover);
 }
 
 .pi-button:active:not(:disabled) {
-	transform: translateY(1px);
-	transition-duration: 60ms;
+	background: var(--pi-bg);
+	border-color: var(--pi-pressed);
+	color: var(--pi-muted);
+}
+
+.pi-button:focus-visible {
+	outline: 1px solid var(--pi-text);
+	outline-offset: 1px;
 }
 
 .pi-button:disabled {
@@ -280,63 +206,60 @@ select.pi-input {
 	cursor: default;
 }
 
-/* The one action a card exists for: gold, dark label, deeper gold on hover. */
 .pi-button--primary {
-	background: var(--sc-primary);
-	border-color: var(--sc-primary);
-	color: var(--sc-neutral);
+	background: var(--pi-input);
+	border-color: var(--pi-border-strong);
+	color: #f3f3f3;
 	font-weight: 600;
-	letter-spacing: 0.3px;
 }
 
 .pi-button--primary:hover:not(:disabled) {
-	background: var(--sc-primary-strong);
-	border-color: var(--sc-primary-strong);
-	color: var(--sc-neutral);
+	background: var(--pi-input-hover);
 }
 
 .pi-button--secondary {
 	background: transparent;
-	border-color: var(--sc-border);
-	color: var(--sc-on-surface-muted);
+	border-color: var(--pi-input-hover);
+	color: var(--pi-muted);
 }
 
 .pi-button--secondary:hover:not(:disabled) {
-	background: var(--sc-tertiary);
-	border-color: #4a5568;
-	color: var(--sc-on-surface);
+	background: var(--pi-input);
+	border-color: var(--pi-border-strong);
+	color: var(--pi-text);
 }
 
-/* Notes read as secondary copy, never as disabled controls. */
-.pi-note {
-	margin: var(--sc-space-xs) 0 0;
-	color: var(--sc-on-surface-muted);
-	line-height: 1.55;
-	font-size: var(--sc-text-note);
-}
-
-.pi-note--lead {
-	margin: 0 0 4px;
+.pi-button--tiny {
+	flex: 0 0 auto;
+	width: 24px;
+	min-height: 22px;
+	padding: 0;
+	font-size: 9pt;
+	line-height: 1;
 }
 
 .pi-fields {
 	display: flex;
-	gap: 10px;
-	margin-top: var(--sc-space-xs);
+	gap: 8px;
+	margin-top: 6px;
 }
 
 .pi-field {
 	display: flex;
 	flex: 1 1 0;
 	flex-direction: column;
-	gap: 5px;
+	gap: 4px;
 	min-width: 0;
-	margin-top: var(--sc-space-xs);
-	font-size: var(--sc-text-label);
-	font-weight: 500;
-	letter-spacing: 0.6px;
-	text-transform: uppercase;
-	color: var(--sc-on-surface-muted);
+	margin-top: 6px;
+	font-size: 9pt;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--pi-muted);
+}
+
+.pi-field--action {
+	flex: 0 0 88px;
 }
 
 .pi-color {
@@ -344,158 +267,91 @@ select.pi-input {
 	width: 100%;
 	height: var(--pi-control);
 	padding: 0 2px;
-	background: var(--sc-secondary);
-	border: 1px solid var(--sc-border);
-	border-radius: var(--sc-radius-md);
+	background: var(--pi-input);
+	border: 1px solid var(--pi-input);
+	border-radius: var(--pi-radius);
 	cursor: pointer;
-	transition:
-		border-color var(--sc-fast) ease,
-		box-shadow var(--sc-fast) ease;
 }
 
 .pi-color:hover:not(:disabled) {
-	border-color: #4a5568;
+	border-color: var(--pi-input-hover);
 }
 
 .pi-color:focus-visible {
 	outline: none;
-	border-color: var(--sc-primary);
-	box-shadow: 0 0 0 2px rgb(217 186 135 / 0.2);
+	border-color: var(--pi-border-strong);
 }
 
 .pi-color:disabled {
-	opacity: 0.45;
+	opacity: 0.5;
 	cursor: default;
 }
 
-/* Checkboxes */
+/* Checkboxes keep the platform's own tick colour. */
 .pi-check {
 	display: flex;
-	gap: var(--sc-space-xs);
+	gap: 6px;
 	align-items: center;
-	margin-top: var(--sc-space-xs);
-	font-size: var(--sc-text-body);
+	margin-top: 4px;
+	font-size: 9pt;
 	line-height: 1.4;
-	color: var(--sc-on-surface);
+	color: var(--pi-text);
 	cursor: pointer;
 }
 
 .pi-check input[type="checkbox"] {
-	width: 15px;
-	height: 15px;
+	width: 14px;
+	height: 14px;
 	margin: 0;
-	accent-color: var(--sc-primary);
 	cursor: pointer;
-	transition: transform var(--sc-fast) var(--sc-ease);
-}
-
-.pi-check input[type="checkbox"]:active:not(:disabled) {
-	transform: scale(0.92);
-}
-
-.pi-check input[type="checkbox"]:focus-visible {
-	outline: 2px solid var(--sc-primary);
-	outline-offset: 2px;
 }
 
 .pi-check input[type="checkbox"]:disabled {
 	cursor: default;
 }
 
-/* Profile search results read as a compact list of chips. */
-.pi-profiles {
-	margin-top: var(--sc-space-xs);
-	height: auto;
-	padding: 3px;
-}
-
-.pi-profiles option {
-	padding: 6px 8px;
-	border-radius: var(--sc-radius-sm);
-}
-
-.pi-profiles option:checked {
-	background: linear-gradient(var(--sc-primary), var(--sc-primary));
-	color: var(--sc-neutral);
-}
-
-/* Status line: a tone dot plus copy, so success is not conveyed by colour alone. */
-.pi-status {
-	margin: 10px 0 0;
-	min-height: 16px;
-	font-size: var(--sc-text-note);
-	line-height: 1.5;
-	color: var(--sc-on-surface-muted);
-	overflow-wrap: anywhere;
-	transition: color var(--sc-base) ease;
-}
-
-.pi-status:not(:empty)::before {
-	content: "";
-	display: inline-block;
-	width: 6px;
-	height: 6px;
-	margin-right: 7px;
-	border-radius: 50%;
-	background: currentColor;
-	vertical-align: 1px;
-	animation: pi-dot var(--sc-base) var(--sc-ease);
-}
-
-.pi-status[data-tone="ok"] {
-	color: var(--sc-ok);
-}
-
-.pi-status[data-tone="warn"] {
-	color: var(--sc-warn);
-}
-
-.pi-status[data-tone="error"] {
-	color: var(--sc-error);
-}
-
-.pi-field--action {
-	flex: 0 0 96px;
-}
-
 .pi-checkbox-list {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
-	margin-top: 4px;
-}
-
-.pi-checkbox-list .pi-check {
-	margin-top: 4px;
+	gap: 0;
+	margin-top: 2px;
 }
 
 .pi-checkbox-list[data-disabled="true"] {
-	opacity: 0.55;
+	opacity: 0.5;
 }
 
 .pi-checkbox-list[data-disabled="true"] .pi-check {
 	cursor: default;
 }
 
-/* Reorderable lists (statistic order, last-match field order). */
+/* Search results and the reorderable lists. */
+.pi-profiles {
+	height: auto;
+	padding: 0;
+}
+
+.pi-profiles option {
+	padding: 4px 6px;
+}
+
 .pi-order-list {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	margin-top: 6px;
+	gap: 0;
+	margin-top: 4px;
 }
 
 .pi-order-item {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: 2px 4px 2px 2px;
-	border-radius: var(--sc-radius-sm);
-	transition: background-color var(--sc-fast) ease;
+	gap: 4px;
+	padding: 0 2px;
+	border-radius: var(--pi-radius);
 }
 
 .pi-order-item:hover {
-	background: var(--sc-tertiary);
+	background: #363636;
 }
 
 .pi-order-item > .pi-check {
@@ -510,96 +366,41 @@ select.pi-input {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 12px;
+	font-size: 9pt;
 }
 
-.pi-button--tiny {
-	flex: 0 0 auto;
-	width: 26px;
-	min-height: 24px;
-	padding: 0;
-	font-size: 12px;
-	line-height: 1;
+.pi-status {
+	margin: 6px 0 0;
+	min-height: 14px;
+	font-size: 9pt;
+	line-height: 1.45;
+	color: var(--pi-muted);
+	overflow-wrap: anywhere;
 }
 
-/* sdpi-components sit inside our cards; keep their rows on the same grid. */
+.pi-status[data-tone="ok"] {
+	color: var(--pi-ok);
+}
+
+.pi-status[data-tone="warn"] {
+	color: var(--pi-warn);
+}
+
+.pi-status[data-tone="error"] {
+	color: var(--pi-error);
+}
+
+/* sdpi-components draw their own rows; keep them on the native 4px rhythm. */
 sdpi-item {
-	--sdpi-item-padding: 5px 0;
-	margin-top: var(--sc-space-xs);
+	--sdpi-item-padding: 4px 0;
+	margin-top: 4px;
 }
 
 sdpi-item:first-of-type {
-	margin-top: 4px;
+	margin-top: 2px;
 }
 
 sdpi-select,
 sdpi-item select {
 	width: 100%;
-}
-
-/* Motion */
-@keyframes pi-dot {
-	from {
-		opacity: 0;
-		transform: scale(0.4);
-	}
-	to {
-		opacity: 1;
-		transform: scale(1);
-	}
-}
-
-@keyframes sc-section-in {
-	from {
-		opacity: 0;
-		transform: translateY(4px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
-}
-
-/* Sections revealed by a setting open with a short, quiet slide instead of a pop. */
-@keyframes pi-reveal {
-	from {
-		opacity: 0;
-		transform: translateY(-3px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
-}
-
-#overrideFields:not([hidden]),
-#gaugeSection:not([hidden]),
-#metricOrderSection:not([hidden]) {
-	animation: pi-reveal var(--sc-base) var(--sc-ease);
-}
-
-.pi-override[hidden] {
-	display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.pi-input,
-	.pi-button,
-	.pi-color,
-	.pi-check input[type="checkbox"],
-	.pi-status,
-	.pi-order-item {
-		transition: none;
-	}
-	.pi-button:active:not(:disabled),
-	.pi-check input[type="checkbox"]:active:not(:disabled) {
-		transform: none;
-	}
-	.pi-section,
-	#overrideFields:not([hidden]),
-	#gaugeSection:not([hidden]),
-	#metricOrderSection:not([hidden]),
-	.pi-status:not(:empty)::before {
-		animation: none;
-	}
 }

@@ -81,7 +81,7 @@
 	}
 
 	function rpAllowed() {
-		return elements.playlist.value === "all" || elements.playlist.value === "ranked";
+		return ["all", "ranked", "ranked-solo", "legend-division", "any-ranked"].includes(elements.playlist.value);
 	}
 
 	function moveField(value, delta) {
@@ -169,7 +169,15 @@
 
 	function apply(fromDeck) {
 		settings = fromDeck || {};
-		elements.playlist.value = ["all", "ranked", "quick-match", "unranked"].includes(settings.playlist)
+		elements.playlist.value = [
+			"all",
+			"ranked",
+			"ranked-solo",
+			"legend-division",
+			"any-ranked",
+			"quick-match",
+			"unranked",
+		].includes(settings.playlist)
 			? settings.playlist
 			: DEFAULTS.playlist;
 		const incoming = Array.isArray(settings.fields)

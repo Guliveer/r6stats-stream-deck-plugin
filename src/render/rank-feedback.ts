@@ -2,7 +2,7 @@ import type { NormalizedRankSettings, RankLineContent } from "../settings/rank-s
 import { resolveAccentColor } from "../settings/rank-settings";
 import type { InfobarLayoutOptions } from "./infobar-layout";
 import { infobarGeometry } from "./infobar-layout";
-import { rankTierColor, rankIconRelativePath, type CurrentRank } from "../statistics/ranks";
+import { rankTierColor, rankIconRelativePath, type CurrentRank, type RankBoard } from "../statistics/ranks";
 import { formatCount } from "./format";
 
 /** Static layouts kept as a fallback when the generated file cannot be written. */
@@ -58,13 +58,19 @@ function messageFor(input: RankFeedbackInput): string {
 	}
 }
 
-/** The `rp` line: optional prefix plus the rank points of the season. */
+/**
+ * Board name shown before the rank points. The bar is 232 px wide, so Solo/Duo
+ * is abbreviated to fit next to the points; the menus keep the full name.
+ */
+const RANK_BOARD_LABELS: Record<RankBoard, string> = { flex: "Flex", solo: "S/D", legend: "Legend" };
+
+/** The `rp` line: the board the rank came from, then its rank points. */
 function rpFor(input: RankFeedbackInput): string {
-	const { settings, rank } = input;
+	const { rank } = input;
+	const points = rank?.points;
 	const parts: string[] = [];
-	if (settings.label) parts.push(settings.label);
-	if (rank?.points !== null && rank?.points !== undefined) {
-		parts.push(`${formatCount(rank.points)} RP`);
+	if (rank?.board && points !== null && points !== undefined) {
+		parts.push(RANK_BOARD_LABELS[rank.board], `${formatCount(points)} RP`);
 	}
 	if (parts.length === 0 && rank && !rank.slug) return "Place this season";
 	return parts.join(" · ");

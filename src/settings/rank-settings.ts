@@ -1,4 +1,4 @@
-import type { PlayerOverride } from "./types";
+import type { PlayerOverride, PlaylistFilter } from "./types";
 import { effectiveRefreshSeconds, normalizePlayerOverride, type SettingsIssue } from "./normalize";
 
 /** Text alignment on the Neo info bar. */
@@ -11,10 +11,26 @@ export const RANK_LINE_CONTENTS = ["rank", "rp", "none"] as const;
 
 export type RankLineContent = (typeof RANK_LINE_CONTENTS)[number];
 
+/**
+ * Boards the info bar can show. It paints a rank, so the casual queues, which
+ * have none, are not offered.
+ */
+export const RANK_PLAYLISTS = [
+	"ranked",
+	"ranked-solo",
+	"legend-division",
+	"any-ranked",
+] as const satisfies readonly PlaylistFilter[];
+
 /** Where the accent bar colour comes from. */
 export type RankAccentMode = "plugin" | "tier" | "custom";
 
 export const RANK_ACCENT_MODES: readonly RankAccentMode[] = ["plugin", "tier", "custom"];
+
+/** Seconds between the board flips while Any Ranked is selected. */
+export const MIN_RANK_ROTATE_SECONDS = 3;
+export const MAX_RANK_ROTATE_SECONDS = 60;
+export const DEFAULT_RANK_ROTATE_SECONDS = 5;
 
 export const MIN_TITLE_OFFSET = -40;
 export const MAX_TITLE_OFFSET = 40;
@@ -28,8 +44,6 @@ export type RankInfobarSettings = {
 	/** `plugin` follows the plugin-wide accent, `tier` the rank tier, `custom` the colour below. */
 	accentMode?: RankAccentMode;
 	accentColor?: string;
-	/** Optional prefix shown before the rank points, e.g. `RANK`. */
-	label?: string;
 	showIcon?: boolean;
 	/** Content of each text line, top to bottom. */
 	line1?: RankLineContent;
@@ -40,6 +54,10 @@ export type RankInfobarSettings = {
 	titleOffsetY?: number;
 	/** Seconds; 0 or absent means "use the plugin-wide interval". */
 	refreshInterval?: number;
+	/** Which ranked board the rank comes from: Flex, Solo/Duo, or the better of both. */
+	playlist?: PlaylistFilter;
+	/** Seconds between the board flips on Any Ranked; ignored by the other playlists. */
+	rotateSeconds?: number;
 	overridePlayer?: boolean;
 	platform?: string;
 	profileId?: string;
@@ -51,7 +69,6 @@ export interface NormalizedRankSettings extends PlayerOverride {
 	textColor: string;
 	accentMode: RankAccentMode;
 	accentColor: string;
-	label: string;
 	showIcon: boolean;
 	line1: RankLineContent;
 	line2: RankLineContent;
@@ -59,6 +76,8 @@ export interface NormalizedRankSettings extends PlayerOverride {
 	titleOffsetX: number;
 	titleOffsetY: number;
 	refreshInterval: number;
+	playlist: PlaylistFilter;
+	rotateSeconds: number;
 }
 
 export const DEFAULT_RANK_SETTINGS: NormalizedRankSettings = {
@@ -66,7 +85,6 @@ export const DEFAULT_RANK_SETTINGS: NormalizedRankSettings = {
 	textColor: "#FFFFFF",
 	accentMode: "plugin",
 	accentColor: "#D9BA87",
-	label: "",
 	showIcon: true,
 	line1: "rank",
 	line2: "rp",
@@ -74,6 +92,8 @@ export const DEFAULT_RANK_SETTINGS: NormalizedRankSettings = {
 	titleOffsetX: 0,
 	titleOffsetY: 0,
 	refreshInterval: 0,
+	playlist: "ranked",
+	rotateSeconds: DEFAULT_RANK_ROTATE_SECONDS,
 	overridePlayer: false,
 	platform: "",
 	profileId: "",
@@ -107,15 +127,16 @@ function normalizeInt(value: unknown, min: number, max: number, fallback: number
 	return Math.min(max, Math.max(min, Math.round(numeric)));
 }
 
-function normalizeLabel(value: unknown): string {
-	if (typeof value !== "string") return "";
-	return value.trim().replace(/\s+/g, " ").slice(0, 20);
-}
-
 function normalizeAlign(value: unknown): RankAlign {
 	return typeof value === "string" && (RANK_ALIGNS as readonly string[]).includes(value)
 		? (value as RankAlign)
 		: DEFAULT_RANK_SETTINGS.align;
+}
+
+function normalizePlaylist(value: unknown): PlaylistFilter {
+	return typeof value === "string" && (RANK_PLAYLISTS as readonly string[]).includes(value)
+		? (value as PlaylistFilter)
+		: DEFAULT_RANK_SETTINGS.playlist;
 }
 
 function normalizeAccentMode(value: unknown): RankAccentMode {
@@ -142,7 +163,6 @@ export function normalizeRankSettings(settings: RankInfobarSettings | undefined)
 		textColor: normalizeColor(raw.textColor, DEFAULT_RANK_SETTINGS.textColor),
 		accentMode: normalizeAccentMode(raw.accentMode),
 		accentColor: normalizeColor(raw.accentColor, DEFAULT_RANK_SETTINGS.accentColor),
-		label: normalizeLabel(raw.label),
 		showIcon: normalizeBoolean(raw.showIcon, DEFAULT_RANK_SETTINGS.showIcon),
 		line1: normalizeLineContent(raw.line1, DEFAULT_RANK_SETTINGS.line1),
 		line2: normalizeLineContent(raw.line2, DEFAULT_RANK_SETTINGS.line2),
@@ -160,6 +180,13 @@ export function normalizeRankSettings(settings: RankInfobarSettings | undefined)
 			DEFAULT_RANK_SETTINGS.titleOffsetY,
 		),
 		refreshInterval: typeof refresh === "number" && Number.isFinite(refresh) && refresh > 0 ? Math.round(refresh) : 0,
+		playlist: normalizePlaylist(raw.playlist),
+		rotateSeconds: normalizeInt(
+			raw.rotateSeconds,
+			MIN_RANK_ROTATE_SECONDS,
+			MAX_RANK_ROTATE_SECONDS,
+			DEFAULT_RANK_ROTATE_SECONDS,
+		),
 		...normalizePlayerOverride(raw),
 	};
 }

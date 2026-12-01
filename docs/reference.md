@@ -29,7 +29,7 @@ running Stream Deck.
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | **Statistic**   | K/D, RP change, wins/losses, W/L streak, win rate, kills, deaths, kills per match, matches, headshot %, current rank, peak rank | K/D            |
 | **Period**      | 6h, 12h, 24h, Today, 7 days, 30 days, Current season                                                                            | 24 hours       |
-| **Playlist**    | Ranked, Quick match, Unranked, All playlists                                                                                    | Ranked         |
+| **Playlist**    | Flex, Solo/Duo, Legend, Any Ranked, Quick match, Unranked, All playlists                                                        | Flex           |
 | **Display**     | Value only, Label + value, Gauge ring                                                                                           | Label + value  |
 | **Gauge range** | Last 7 days, last 30 days, current season, all time, or custom minimum / maximum                                                | Last 7 days    |
 | **Background**  | Any colour, or **Default** for the dark gradient                                                                                | Default        |
@@ -41,7 +41,12 @@ Settings are persisted by Stream Deck as soon as they change.
 rank badge, and the plugin always writes the rank name together with its RP into the key's **Title**
 (`Gold II · 3,612 RP`; for **Peak rank** the season's peak RP). As with the profile link keys the plugin
 owns that field, so text typed into the Title field is replaced. These two statistics read the current
-season's record, so the period and playlist settings do not apply to them.
+season's record, so the period and display style do not apply to them; the **Playlist** picks the rank
+board — **Flex** reads `ranked_season_records`, **Solo/Duo** reads `ranked_solo_season_records`,
+**Legend** reads `legend_season_records`, **Any Ranked** shows the best placed of the three boards (the
+one with more RP), and every other playlist shows the Flex rank. The Legend Division badge is bundled as
+`imgs/ranks/v7-legend-division.webp` and serves every icon set, since that ladder only exists in the
+current artwork generation.
 
 **On click** picks what a click does: refresh the key (the default) or step to the next value of one
 setting — **Statistic**, **Time range**, **Playlist** or **Display style** — in the plugin's documented
@@ -131,19 +136,30 @@ account settings (platform, player, accent, default refresh) and adds:
 
 | Setting             | Values                                                   | Default        |
 | ------------------- | -------------------------------------------------------- | -------------- |
+| **Playlist**        | Flex, Solo/Duo, Legend or Any Ranked                     | Flex           |
+| **Rotate every**    | Seconds between the ranks on Any Ranked (3–60)           | 5 s            |
 | **Background**      | Any colour                                               | `#19191A`      |
 | **Text colour**     | Any colour, used for the rank name and the line below it | `#FFFFFF`      |
 | **Accent**          | Rank tier colour (Copper…Champion) or a custom colour    | Tier colour    |
-| **Prefix**          | Optional label shown before the rank points, e.g. `RANK` | Empty          |
 | **Show rank icon**  | On / off; the text expands when the icon is hidden       | On             |
 | **Lines**           | Rank name, RP or hidden for the top and the second line  | Rank / RP      |
 | **Alignment**       | Left / centre / right                                    | Left           |
 | **Name offset X/Y** | Moves the text block in pixels; clamped inside the bar   | 0 / 0          |
 | **Refresh**         | “Use plugin default” or 1/5/15/30/60 minutes             | Plugin default |
 
-Ranks come from the profile's `ranked_season_records` entry for `constants.slugs.current_season`, with
-display names and tiers from `GET /v2/config`. An unplaced player shows `No Rank` and “Place this
+Ranks come from the profile's season record for `constants.slugs.current_season` on the board the
+**Playlist** selects: `ranked_season_records` for Flex, `ranked_solo_season_records` for Solo/Duo and
+`legend_season_records` for Legend. Any Ranked holds every rank the player has and alternates them on the
+bar (Flex first) every **Rotate every** seconds — 5 s by default, 3 s minimum, 60 s maximum — repainting
+from cached data without a request; a board the player has no record on is skipped, and with no placed
+board the bar keeps showing `No Rank`. Display names and tiers come from
+`GET /v2/config`. An unplaced player shows `No Rank` and “Place this
 season”. The info bar is not pressable, so errors and setup states are rendered as text on the bar.
+
+The RP text always names its board — `Flex · 3,612 RP`, `S/D · 1,204 RP`, `Legend · 4,921 RP` — so it is
+clear which ranked ladder the number belongs to (with Any Ranked, the board of the displayed rank). `S/D`
+is the on-screen short form of Solo/Duo, which does not fit the bar next to the points; the menus keep the
+full name, and Legend keeps its one word.
 
 **Lines** assign what each of the two rows shows, so the RP can sit on the big top line with the rank
 name under it. Empty lines are closed up and the remaining text grows: with two lines they are 21 px and
@@ -162,19 +178,23 @@ the plugin falls back to the static `layouts/rank-*.json` files.
 Shows the most recent match of the selected playlist, straight from
 `GET /v2/profiles/{id}/matches?limit=1`:
 
-| Field                        | Value shown                                    |
-| ---------------------------- | ---------------------------------------------- |
-| **Result**                   | `WIN`, `LOSS`, `DRAW`, `ABANDON`               |
-| **Score**                    | Round score, e.g. `4:2` (the only round field) |
-| **K/D/A**                    | `8/5/2`                                        |
-| **K/D**                      | Two decimals (kill count without deaths)       |
-| **Kills / deaths / assists** | Counts                                         |
-| **HS**                       | Headshot count                                 |
-| **RP**                       | `+87` / `-23` / `—`                            |
-| **Map / Mode**               | Display names                                  |
+| Field                        | Value shown                                      |
+| ---------------------------- | ------------------------------------------------ |
+| **Result**                   | `WIN`, `LOSS`, `DRAW`, `ABANDON`                 |
+| **Score**                    | Round score, e.g. `4:2` (the only round field)   |
+| **K/D/A**                    | `8/5/2`                                          |
+| **K/D**                      | Two decimals (kill count without deaths)         |
+| **Kills / deaths / assists** | Counts                                           |
+| **HS**                       | Headshot count                                   |
+| **RP**                       | `+87` / `-23` / `—`, from the match's own ladder |
+| **Map / Mode**               | Display names                                    |
 
-- **Playlist** selects which queue the match comes from: all playlists, ranked, quick match or
-  unranked.
+- **Playlist** selects which queue the match comes from: all playlists, Flex, Solo/Duo, Legend, any
+  ranked, quick match or unranked. The key only shows a match from the selected board — a Flex key
+  never paints a Solo/Duo match — and the RP field names that board (`FLEX`, `SOLO/DUO`, `LEGEND`).
+- **RP change** is read from the ladder the match was played on, because each board publishes its own
+  session object: `ranked_session` for Flex, **`ranked_solo_session`** for Solo/Duo, and
+  `legend_session` for Legend Division. A match outside a ranked ladder (Quick Match, Unranked, Arcade) has no RP and shows `—`.
 - **On click** is the single choice for what the key does: refresh the data, step to the next selected
   field (no request, no success flash), or open the shown match on **Stats.CC** (`stats.cc/siege/matches/{match id}`) or
   **Tracker Network** (`r6.tracker.network/r6siege/matches/{match id}`). Before the first match has
@@ -233,8 +253,22 @@ hour's matches are included. “Today” starts at the exact local midnight, inc
 
 ### Playlist filter
 
-- **Ranked** sends `playlist=<ranked playlist slug from config>`.
-- **All playlists** sends no playlist parameter.
+- **Flex** sends `playlist=<ranked playlist slug from config>` (`ranked`).
+- **Solo/Duo** sends `playlist=ranked-solo`, the board added with Operation Vital Signal (Y11S4).
+  A config that predates the split has no such playlist, and the filter then falls back to Ranked.
+- **Legend** sends `playlist=legend-division`, the solo-queue ladder above Champion; its season records live
+  in `legend_season_records` and its matches publish `legend_session` points.
+- **Any Ranked** is a plugin-side filter: the API has no combined playlist (`playlist=ranked,ranked-solo`
+  answers `404 unknown_playlist`), so the plugin queries every ranked board — Flex, Solo/Duo and Legend —
+  and adds their results. The
+  summary counters are summed, the match lists are merged newest first, and the streak follows the board
+  of the most recent match, since Stats.CC only reports a run within one board.
+- **Quick match** and **Unranked** send their own slugs; **All playlists** sends no playlist parameter.
+
+Since Y11S4 Ranked keeps two independent boards, `ranked` (Flex) and `ranked-solo` (Solo/Duo), and the
+Legend Division adds a third ladder in `legend-division`, each with its own rank points, streak and pile
+of matches. Selecting the playlist is what switches a key between them, and the rank statistics follow the
+same choice.
 
 If a playlist's board does not track rank points (for example Quick Match), the RP Change key shows
 `N/A` / “Not ranked” instead of a misleading `0`. The check reads `leaderboard.stats` from the config
@@ -297,6 +331,14 @@ Everything honours `prefers-reduced-motion` and no motion is required to read a 
   `GET /v2/profiles/{id}/summary`, `GET /v2/profiles/{id}/matches`.
 - Types in `src/api/types.ts` follow the published OpenAPI document (v3.32.0). Responses are validated
   structurally; a shape change produces a clear error instead of broken math.
+- Operation Vital Signal (Y11S4, season slug `vital-signal`) split Ranked on 1 December 2026: the config
+  publishes a `ranked-solo` playlist next to `ranked`, and a profile carries `ranked_solo_season_records`
+  next to `ranked_season_records`. The plugin reads both; the second field is optional, so a profile
+  cached before the split still renders.
+- The Legend Division is a separate playlist (`legend-division`, leaderboard `top_of_the_ladder` with
+  `position` and `rp`), not a ninth rank: a player's ladder rank stays Champion, and the division keeps
+  its own `legend_season_records` entry (points, peak points, regional position) and `legend_session`
+  points on each match.
 - Rate limits: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `Retry-After` are read
   from every response. A `429` is retried only when it asks for a wait of 2 seconds or less; otherwise
   the key shows the wait and the next refresh is scheduled for it (capped at one hour). Network
@@ -376,7 +418,7 @@ the development build directly. Logs appear in `com.guliveer.r6stats.sdPlugin/lo
 npm test
 ```
 
-288 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
+319 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
 request deduplication), the cache, period resolution and DST handling, every metric calculation, match
 filtering/aggregation, rendering and formatting, settings normalisation, the statistics service and the
 action itself (per-key isolation, shared requests, no redundant repaints, no key leakage into logs).
@@ -461,5 +503,6 @@ release when you are ready.
 - No analytics, telemetry or third-party scripts. The property inspectors use a locally bundled copy of
   `sdpi-components`.
 - Rank artwork (`imgs/ranks/*.webp`) is bundled with the plugin and taken from the author's
-  [R6 Stats browser extension](https://github.com/Guliveer/r6-stats-extension); no artwork is fetched at
-  runtime.
+  [R6 Stats browser extension](https://github.com/Guliveer/r6-stats-extension); the Legend Division badge
+  (`v7-legend-division.webp`) comes from Stats.CC's public rank CDN (`static.stats.cc`). No artwork is
+  fetched at runtime.

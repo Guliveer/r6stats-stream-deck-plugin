@@ -287,6 +287,77 @@ describe("StatisticsService", () => {
 		expect(mock.callCount).toBe(2);
 	});
 
+	it("adds every ranked board for Any Ranked", async () => {
+		const soloSummary = { ...summaryFixture, matches: 5, kills: 40, deaths: 30, rank_points_delta: 50, streak: -1 };
+		const emptySummary = {
+			...summaryFixture,
+			matches: 0,
+			kills: 0,
+			deaths: 0,
+			wins: 0,
+			losses: 0,
+			draws: 0,
+			rank_points_delta: 0,
+			streak: 0,
+		};
+		const { service, mock } = makeService([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: summaryFixture }),
+			jsonResponse({ body: soloSummary }),
+			jsonResponse({ body: emptySummary }),
+		]);
+
+		const response = await service.evaluate({
+			profileId: PROFILE_ID,
+			metric: "kills",
+			period: "24h",
+			playlist: "any-ranked",
+			timezone: "UTC",
+		});
+
+		expect(response.result).toEqual({ ok: true, value: { kind: "count", value: 182 } });
+		expect(mock.requests.map((request) => queryOf(request.url).get("playlist"))).toEqual([
+			null,
+			"ranked",
+			"ranked-solo",
+			"legend-division",
+		]);
+	});
+
+	it("returns the newest match across both ranked boards for Any Ranked", async () => {
+		const { service } = makeService([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: [makeMatch({ id: "flex", endedAt: "2026-03-09T10:00:00Z" })] }),
+			jsonResponse({
+				body: [makeMatch({ id: "solo", endedAt: "2026-03-09T12:00:00Z", playlist: "ranked-solo" })],
+			}),
+			jsonResponse({ body: [] }),
+		]);
+
+		const match = await service.getLastMatch(PROFILE_ID, "any-ranked");
+
+		expect(match?.id).toBe("solo");
+	});
+
+	it("shows the better ranked board for Any Ranked", async () => {
+		const { service } = makeService([jsonResponse({ body: profileFixture }), jsonResponse({ body: configFixture })]);
+
+		const rank = await service.getCurrentRank(PROFILE_ID, "any-ranked");
+
+		expect(rank.display).toBe("Gold II");
+		expect(rank.points).toBe(3612);
+	});
+
+	it("returns the Ranked Solo/Duo rank for a key on that playlist", async () => {
+		const { service } = makeService([jsonResponse({ body: profileFixture }), jsonResponse({ body: configFixture })]);
+
+		const rank = await service.getCurrentRank(PROFILE_ID, "ranked-solo");
+
+		expect(rank.slug).toBe("v7-champion-i");
+		expect(rank.display).toBe("Champion I");
+		expect(rank.points).toBe(1204);
+	});
+
 	describe("validateConfiguration", () => {
 		const settings = {
 			platform: "pc",
@@ -384,6 +455,15 @@ describe("StatisticsService", () => {
 
 		expect(match?.id).toBe("ranked-latest");
 		expect(queryOf(mock.requests[1]!.url).get("playlist")).toBe("ranked");
+	});
+
+	it("never shows a match from another board for a ranked filter", async () => {
+		const { service } = makeService([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: [makeMatch({ id: "flex-only", playlist: "ranked" })] }),
+		]);
+
+		expect(await service.getLastMatch(PROFILE_ID, "ranked-solo")).toBeNull();
 	});
 
 	it("invalidates a profile's cached windows", async () => {

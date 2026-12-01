@@ -17,7 +17,15 @@
 		titleOffsetY: 0,
 		globalAccent: "rank",
 		refreshInterval: 0,
+		playlist: "ranked",
+		rotateSeconds: 5,
 	};
+
+	const MIN_ROTATE_SECONDS = 3;
+	const MAX_ROTATE_SECONDS = 60;
+
+	/** The info bar shows a rank, so only the ranked boards are offered. */
+	const PLAYLISTS = ["ranked", "ranked-solo", "legend-division", "any-ranked"];
 
 	const LINE_CONTENTS = ["rank", "rp", "none"];
 
@@ -29,7 +37,6 @@
 		accentMode: U.el("accentMode"),
 		accentColor: U.el("accentColor"),
 		resetAccent: U.el("resetAccent"),
-		label: U.el("label"),
 		showIcon: U.el("showIcon"),
 		line1: U.el("line1"),
 		line2: U.el("line2"),
@@ -38,6 +45,9 @@
 		titleOffsetY: U.el("titleOffsetY"),
 		resetOffset: U.el("resetOffset"),
 		refreshInterval: U.el("refreshInterval"),
+		playlist: U.el("playlist"),
+		rotationSection: U.el("rotationSection"),
+		rotateSeconds: U.el("rotateSeconds"),
 		overridePlayer: U.el("overridePlayer"),
 		overrideFields: U.el("overrideFields"),
 		overridePlatform: U.el("overridePlatform"),
@@ -70,6 +80,13 @@
 		elements.overrideFields.hidden = !visible;
 	}
 
+	/** The rotation interval only matters while Any Ranked is selected. */
+	function applyRotationVisibility() {
+		const rotating = elements.playlist.value === "any-ranked";
+		elements.rotationSection.hidden = !rotating;
+		elements.rotateSeconds.disabled = !rotating;
+	}
+
 	function applyActionSettings(settings) {
 		actionSettings = settings || {};
 		const accentMode = ["plugin", "tier", "custom"].includes(actionSettings.accentMode)
@@ -80,7 +97,6 @@
 		elements.accentMode.value = accentMode;
 		elements.accentColor.value = U.hexOr(actionSettings.accentColor, DEFAULTS.accentColor);
 		elements.accentColor.disabled = accentMode !== "custom";
-		elements.label.value = actionSettings.label || "";
 		elements.showIcon.checked = actionSettings.showIcon !== false;
 		// "match" was removed as a line option; keep the other two lines where they were.
 		const lineValue = (value, fallback) => {
@@ -95,6 +111,9 @@
 		elements.titleOffsetX.value = String(Number(actionSettings.titleOffsetX) || 0);
 		elements.titleOffsetY.value = String(Number(actionSettings.titleOffsetY) || 0);
 		elements.refreshInterval.value = String(actionSettings.refreshInterval || 0);
+		elements.playlist.value = PLAYLISTS.includes(actionSettings.playlist) ? actionSettings.playlist : DEFAULTS.playlist;
+		elements.rotateSeconds.value = String(Number(actionSettings.rotateSeconds) || DEFAULTS.rotateSeconds);
+		applyRotationVisibility();
 		const override = actionSettings.overridePlayer === true;
 		elements.overridePlayer.checked = override;
 		setOverrideVisible(override);
@@ -112,7 +131,6 @@
 			textColor: elements.textColor.value,
 			accentMode: elements.accentMode.value,
 			accentColor: elements.accentColor.value,
-			label: elements.label.value.trim(),
 			showIcon: elements.showIcon.checked,
 			line1: elements.line1.value,
 			line2: elements.line2.value,
@@ -120,6 +138,11 @@
 			titleOffsetX: Number.parseInt(elements.titleOffsetX.value, 10) || 0,
 			titleOffsetY: Number.parseInt(elements.titleOffsetY.value, 10) || 0,
 			refreshInterval: Number.parseInt(elements.refreshInterval.value, 10) || 0,
+			playlist: elements.playlist.value,
+			rotateSeconds: Math.min(
+				MAX_ROTATE_SECONDS,
+				Math.max(MIN_ROTATE_SECONDS, Number.parseInt(elements.rotateSeconds.value, 10) || DEFAULTS.rotateSeconds),
+			),
 			overridePlayer: elements.overridePlayer.checked,
 			platform: elements.overridePlatform.value || actionSettings.platform || "",
 			profileId: actionSettings.profileId || "",
@@ -204,7 +227,6 @@
 		elements.textColor,
 		elements.accentMode,
 		elements.accentColor,
-		elements.label,
 		elements.showIcon,
 		elements.line1,
 		elements.line2,
@@ -212,6 +234,8 @@
 		elements.titleOffsetX,
 		elements.titleOffsetY,
 		elements.refreshInterval,
+		elements.playlist,
+		elements.rotateSeconds,
 	]) {
 		element.addEventListener("change", () => {
 			if (element === elements.accentMode) {
@@ -221,6 +245,8 @@
 		});
 		element.addEventListener("input", () => persist(false));
 	}
+
+	elements.playlist.addEventListener("change", applyRotationVisibility);
 
 	elements.resetBackground.addEventListener("click", () => {
 		elements.backgroundColor.value = DEFAULTS.backgroundColor;
