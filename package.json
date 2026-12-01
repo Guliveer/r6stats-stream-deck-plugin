@@ -1,6 +1,6 @@
 {
 	"name": "r6-stats-stream-deck-plugin",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "Stream Deck plugin that shows Rainbow Six Siege statistics from Stats.CC on individual keys.",
 	"private": true,
 	"type": "module",
