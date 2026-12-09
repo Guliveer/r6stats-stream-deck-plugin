@@ -210,6 +210,118 @@ describe("R6StatisticAction", () => {
 		action.onWillDisappear({ action: key } as never);
 	});
 
+	it("paints the season RP as a number with the board caption", async () => {
+		const { action } = makeAction([
+			jsonResponse({ body: profileFixture }),
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: profileFixture }),
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: profileFixture }),
+			jsonResponse({ body: configFixture }),
+		]);
+
+		const key = createKey("key-rp");
+		await action.onWillAppear(appearEvent(key, { metric: "current-rp", playlist: "ranked" }));
+		expect(key.images.at(-1)).toContain("3,612");
+		expect(key.images.at(-1)).toContain("RANKED");
+		// Only the rank badges own the Title; a number leaves it untouched.
+		expect(key.titles).toEqual([]);
+
+		await action.onDidReceiveSettings(settingEvent(key, { metric: "peak-rp", playlist: "ranked" }));
+		expect(key.images.at(-1)).toContain("4,508");
+
+		// No Legend Division record in the fixture: the key says so instead of showing 0.
+		await action.onDidReceiveSettings(settingEvent(key, { metric: "peak-rp", playlist: "legend-division" }));
+		expect(key.images.at(-1)).toContain("No rank");
+
+		action.onWillDisappear({ action: key } as never);
+	});
+
+	it("rotates an Any Ranked rank key through the boards it has a record on", async () => {
+		vi.useFakeTimers();
+		try {
+			const { action } = makeAction([jsonResponse({ body: profileFixture }), jsonResponse({ body: configFixture })]);
+
+			const key = createKey("key-rank-rotate");
+			await action.onWillAppear(appearEvent(key, { metric: "rank", playlist: "any-ranked" }));
+			expect(key.images.at(-1)).toContain("Gold II");
+			// Any Ranked names the playlist on screen: the badge alone cannot.
+			expect(key.titles.at(-1)).toBe("FLEX · Gold II · 3,612 RP");
+
+			// Flex then Solo/Duo, every five seconds, without another request.
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(key.images.at(-1)).toContain("Champion I");
+			expect(key.titles.at(-1)).toBe("SOLO/DUO · Champion I · 1,204 RP");
+
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(key.images.at(-1)).toContain("Gold II");
+			expect(key.titles.at(-1)).toBe("FLEX · Gold II · 3,612 RP");
+
+			action.onWillDisappear({ action: key } as never);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("rotates an Any Ranked RP key with the caption of the displayed board", async () => {
+		vi.useFakeTimers();
+		try {
+			const { action } = makeAction([jsonResponse({ body: profileFixture }), jsonResponse({ body: configFixture })]);
+
+			const key = createKey("key-rp-rotate");
+			await action.onWillAppear(appearEvent(key, { metric: "current-rp", playlist: "any-ranked" }));
+			expect(key.images.at(-1)).toContain("3,612");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(key.images.at(-1)).toContain("1,204");
+			expect(key.images.at(-1)).toContain("SOLO/DUO");
+
+			// A number leaves the Title to other metrics, rotating or not.
+			expect(key.titles).toEqual([]);
+
+			action.onWillDisappear({ action: key } as never);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("rotates any statistic on Any Ranked at the key's own interval", async () => {
+		vi.useFakeTimers();
+		try {
+			const { action, mock } = makeAction([
+				jsonResponse({ body: configFixture }),
+				jsonResponse({ body: summaryFixture }),
+				jsonResponse({ body: { ...summaryFixture, matches: 8, kills: 10, deaths: 10 } }),
+				// Legend Division has no matches in the window, so it is skipped.
+				jsonResponse({
+					body: { ...summaryFixture, matches: 0, wins: 0, losses: 0, kills: 0, deaths: 0, draws: 0, abandons: 0 },
+				}),
+			]);
+
+			const key = createKey("key-kd-rotate");
+			await action.onWillAppear(
+				appearEvent(key, { metric: "kd", period: "24h", playlist: "any-ranked", rotateSeconds: 3 }),
+			);
+			expect(key.images.at(-1)).toContain("1.42");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("1.00");
+			expect(key.images.at(-1)).toContain("SOLO/DUO");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("1.42");
+
+			// One config request and one summary per board, then nothing per flip.
+			expect(mock.callCount).toBe(4);
+
+			action.onWillDisappear({ action: key } as never);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("does not paint a late result after the key disappeared", async () => {
 		const base = createFetchMock([jsonResponse({ body: configFixture }), jsonResponse({ body: summaryFixture })]);
 		let release!: () => void;

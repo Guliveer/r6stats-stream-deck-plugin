@@ -127,6 +127,20 @@ describe("buildKeyView", () => {
 		expect(all.caption).not.toContain("·");
 	});
 
+	it("names the board on a rotating gauge key, where a caption has no line", () => {
+		const view = buildKeyView(
+			viewInput({
+				settings: settings({ metric: "kd", displayStyle: "gauge" }),
+				bounds: { min: 0.5, max: 2 },
+				captionOverride: "24H · FLEX",
+				boardLabel: "FLEX",
+			}),
+		);
+		expect(view.gauge).toEqual({ value: 1.4234, min: 0.5, max: 2 });
+		// The ring has no caption line, so the board takes the period's corner.
+		expect(view.period).toBe("FLEX");
+	});
+
 	it("renders no-data, unsupported and history-limit states distinctly", () => {
 		const noData = buildKeyView(viewInput({ metricResult: { ok: false, reason: "no-data" } }));
 		expect(noData.value).toBe("—");

@@ -25,15 +25,16 @@ running Stream Deck.
 
 ### Per key
 
-| Setting         | Values                                                                                                                          | Default        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| **Statistic**   | K/D, RP change, wins/losses, W/L streak, win rate, kills, deaths, kills per match, matches, headshot %, current rank, peak rank | K/D            |
-| **Period**      | 6h, 12h, 24h, Today, 7 days, 30 days, Current season                                                                            | 24 hours       |
-| **Playlist**    | Flex, Solo/Duo, Legend, Any Ranked, Quick match, Unranked, All playlists                                                        | Flex           |
-| **Display**     | Value only, Label + value, Gauge ring                                                                                           | Label + value  |
-| **Gauge range** | Last 7 days, last 30 days, current season, all time, or custom minimum / maximum                                                | Last 7 days    |
-| **Background**  | Any colour, or **Default** for the dark gradient                                                                                | Default        |
-| **Refresh**     | “Use plugin default” or 1/5/15/30/60 minutes                                                                                    | Plugin default |
+| Setting          | Values                                                                                                                                               | Default        |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| **Statistic**    | K/D, RP change, wins/losses, W/L streak, win rate, kills, deaths, kills per match, matches, headshot %, current rank, peak rank, current RP, peak RP | K/D            |
+| **Period**       | 6h, 12h, 24h, Today, 7 days, 30 days, Current season                                                                                                 | 24 hours       |
+| **Playlist**     | Flex, Solo/Duo, Legend, Any Ranked, Quick match, Unranked, All playlists                                                                             | Flex           |
+| **Rotate every** | Seconds between the boards on Any Ranked (3–60)                                                                                                      | 5 s            |
+| **Display**      | Value only, Label + value, Gauge ring                                                                                                                | Label + value  |
+| **Gauge range**  | Last 7 days, last 30 days, current season, all time, or custom minimum / maximum                                                                     | Last 7 days    |
+| **Background**   | Any colour, or **Default** for the dark gradient                                                                                                     | Default        |
+| **Refresh**      | “Use plugin default” or 1/5/15/30/60 minutes                                                                                                         | Plugin default |
 
 Settings are persisted by Stream Deck as soon as they change.
 
@@ -43,10 +44,33 @@ rank badge, and the plugin always writes the rank name together with its RP into
 owns that field, so text typed into the Title field is replaced. These two statistics read the current
 season's record, so the period and display style do not apply to them; the **Playlist** picks the rank
 board — **Flex** reads `ranked_season_records`, **Solo/Duo** reads `ranked_solo_season_records`,
-**Legend** reads `legend_season_records`, **Any Ranked** shows the best placed of the three boards (the
-one with more RP), and every other playlist shows the Flex rank. The Legend Division badge is bundled as
+**Legend** reads `legend_season_records`, and every other playlist shows the Flex rank. **Any Ranked** has no
+single board of its own, so the key collects every board the player has a record on and flips through them
+the way the info bar does, repainting on the key's **Rotate every** interval (default 5 s, minimum 3 s)
+without another request; each board's face names its playlist, so the Title reads `FLEX · Gold II · 3,612 RP`,
+`SOLO/DUO · …` or `LEGEND · …` instead of leaving the badge ambiguous. When no board is placed the key
+stays on the first one and says `No Rank`. The Legend Division badge is bundled as
 `imgs/ranks/v7-legend-division.webp` and serves every icon set, since that ladder only exists in the
 current artwork generation.
+
+**Current RP** and **Peak RP** show those same two season records as a number instead of the badge: the
+key paints the points (`3,612`) with `SEASON` opposite and the board's name under it (`RANKED`,
+`SOLO/DUO`, `LEGEND`, `ANY RANKED`), and a player without a record sees `—` / `No rank`. They ignore the
+period for the same reason as the rank badges, while the display style still applies (value only or
+label + value — they cannot be a gauge ring), and the playlist picks the board in exactly the same way.
+With **Any Ranked** both keys rotate the same boards on the key's **Rotate every** beat, and the caption
+names the playlist on screen (`FLEX`, `SOLO/DUO`, `LEGEND`) instead of `ANY RANKED`, so the number is never
+ambiguous.
+
+**Rotate every** applies to every statistic that selects **Any Ranked**, not only the rank keys: K/D, RP
+change, wins/losses, streak, win rate, kills, deaths, KPM, matches and headshot % each show one board at a
+time and flip to the next on that interval. A board the statistic has no data for in the window is skipped,
+the way an unplaced rank is, and the caption names the playlist on screen (`24H · FLEX`, `24H · SOLO/DUO`,
+`24H · LEGEND`) so a value is never mistaken for a merged total. A **Gauge ring** has no caption line, so
+there the playlist takes the ring's top-right corner instead (`FLEX`, `S/D`, `LEGEND`; `S/D` is the info
+bar's short form of Solo/Duo), and the board is named even though the period is not printed. The flips reuse the data the key already
+holds, so they cost no request; the interval only appears in the inspector while Any Ranked is selected.
+With one board left the key simply stays on it.
 
 **On click** picks what a click does: refresh the key (the default) or step to the next value of one
 setting — **Statistic**, **Time range**, **Playlist** or **Display style** — in the plugin's documented
@@ -260,9 +284,10 @@ hour's matches are included. “Today” starts at the exact local midnight, inc
   in `legend_season_records` and its matches publish `legend_session` points.
 - **Any Ranked** is a plugin-side filter: the API has no combined playlist (`playlist=ranked,ranked-solo`
   answers `404 unknown_playlist`), so the plugin queries every ranked board — Flex, Solo/Duo and Legend —
-  and adds their results. The
-  summary counters are summed, the match lists are merged newest first, and the streak follows the board
-  of the most recent match, since Stats.CC only reports a run within one board.
+  and a statistic key rotates them on its **Rotate every** interval. The last-match key picks the newest
+  match across the boards, and merged summary counters (with the streak taken from the board of the most
+  recent match, since Stats.CC only reports a run within one board) remain available where a single
+  combined figure is wanted.
 - **Quick match** and **Unranked** send their own slugs; **All playlists** sends no playlist parameter.
 
 Since Y11S4 Ranked keeps two independent boards, `ranked` (Flex) and `ranked-solo` (Solo/Duo), and the
@@ -418,7 +443,7 @@ the development build directly. Logs appear in `com.guliveer.r6stats.sdPlugin/lo
 npm test
 ```
 
-319 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
+325 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
 request deduplication), the cache, period resolution and DST handling, every metric calculation, match
 filtering/aggregation, rendering and formatting, settings normalisation, the statistics service and the
 action itself (per-key isolation, shared requests, no redundant repaints, no key leakage into logs).

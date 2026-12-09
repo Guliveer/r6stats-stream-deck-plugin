@@ -52,18 +52,20 @@ they reuse the player you just selected.
 
 ## What you get
 
-| Action                | What it does                                                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **R6 Statistic**      | Any of ten metrics, or the current/peak rank badge, per key. Three display styles, seven periods and a playlist filter. |
-| **R6 Last Match**     | K/D/A, result, score, RP, map or mode from your latest match, with optional auto-cycling.                               |
-| **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                           |
-| **R6 Rank (Infobar)** | The Neo info bar: current rank artwork and RP, with custom colours, alignment and a second line.                        |
+| Action                | What it does                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **R6 Statistic**      | Any of twelve metrics — including the current/peak rank badge or the season's current/peak RP — per key. Three display styles, seven periods and a playlist filter. |
+| **R6 Last Match**     | K/D/A, result, score, RP, map or mode from your latest match, with optional auto-cycling.                                                                           |
+| **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                                                                       |
+| **R6 Rank (Infobar)** | The Neo info bar: current rank artwork and RP, with custom colours, alignment and a second line.                                                                    |
 
 Also included:
 
 - **Per-key everything:** statistic, period, playlist (Flex, Solo/Duo, Legend, Any Ranked, Quick match,
   Unranked or all), display style, gauge range, background colour, refresh override, click behaviour and
-  an optional player/platform override.
+  an optional player/platform override. **Any Ranked** rotates any statistic between the ranked boards, at
+  a per-key interval of 3–60 seconds (5 by default), and every face names the playlist on screen
+  (`24H · FLEX`, `24H · SOLO/DUO`, `24H · LEGEND`; rank keys put it in the Title).
 - **Gauge ring:** any single-number metric on a ring, against the last 7 days, 30 days, the season, all
   time or your own minimum and maximum.
 - **Restrained motion:** gauge sweeps, counting values and a one-frame change tint. **Full**, **Subtle**
@@ -85,7 +87,7 @@ Also included:
 npm install
 npm run link      # registers the plugin folder with Stream Deck (once)
 npm run watch     # builds on change and restarts the plugin in Stream Deck
-npm test          # 319 tests, no API key needed
+npm test          # 325 tests, no API key needed
 ```
 
 Every setting, calculation, rendering detail, known limitation and the release process live in

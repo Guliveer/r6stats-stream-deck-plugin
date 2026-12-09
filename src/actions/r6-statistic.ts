@@ -31,26 +31,107 @@ import {
 	gaugePresetFor,
 	isGaugeMetric,
 	MAX_REFRESH_SECONDS,
+	METRIC_LABELS,
+	PERIOD_LABELS,
+	PLAYLIST_CAPTIONS,
 	type GaugePreset,
 	type GlobalSettings,
 	type KeySettings,
 	type MetricId,
 	type NormalizedGlobalSettings,
 	type NormalizedKeySettings,
+	type PlaylistFilter,
 } from "../settings/types";
 import { cycledSettings } from "../settings/cycle-settings";
-import { rankIconRelativePath } from "../statistics/ranks";
-import type { StatisticsService } from "../statistics/service";
+import {
+	rankIconRelativePath,
+	rankRotation,
+	type CurrentRank,
+	type PeakRank,
+	type RankBoard,
+} from "../statistics/ranks";
+import type { MetricResponse, StatisticsService } from "../statistics/service";
 import { createSharedService, sharedClient } from "../shared";
 import { ACTION_UUID } from "./ids";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
 import { parsePiRequest } from "./pi-messages";
 
 const RANK_METRICS: readonly MetricId[] = ["rank", "peak-rank"];
+/** Season points of the same records the rank badges read, shown as plain numbers. */
+const RP_METRICS: readonly MetricId[] = ["current-rp", "peak-rp"];
 const UNRANKED_ARTWORK = "imgs/ranks/v7-unranked.webp";
+
+/** Short board names used as the caption of a rotating value. */
+const BOARD_CAPTIONS: Record<RankBoard, string> = { flex: "FLEX", solo: "SOLO/DUO", legend: "LEGEND" };
+/** Even shorter names for the gauge ring's corner, where the caption line is gone. */
+const BOARD_CORNERS: Record<RankBoard, string> = { flex: "FLEX", solo: "S/D", legend: "LEGEND" };
+
+/** Boards an Any Ranked key cycles through, in the order it shows them. */
+const RANKED_BOARDS: readonly PlaylistFilter[] = ["ranked", "ranked-solo", "legend-division"];
+
+/** Board a playlist filter reads, used to label a rotating statistic by its ladder. */
+const PLAYLIST_BOARDS: Partial<Record<PlaylistFilter, RankBoard>> = {
+	ranked: "flex",
+	"ranked-solo": "solo",
+	"legend-division": "legend",
+};
 
 function isRankMetric(metric: MetricId): boolean {
 	return RANK_METRICS.includes(metric);
+}
+
+function isRpMetric(metric: MetricId): boolean {
+	return RP_METRICS.includes(metric);
+}
+
+function isPeakMetric(metric: MetricId): boolean {
+	return metric === "peak-rank" || metric === "peak-rp";
+}
+
+/** One board's face while Any Ranked flips a rank or RP key. */
+interface RankSlide {
+	board: RankBoard | undefined;
+	slug: string | undefined;
+	display: string;
+	points: number | null;
+}
+
+function currentSlide(rank: CurrentRank): RankSlide {
+	return { board: rank.board, slug: rank.slug, display: rank.display, points: rank.points };
+}
+
+function peakSlide(rank: PeakRank): RankSlide {
+	return { board: rank.board, slug: rank.slug, display: rank.display, points: rank.points };
+}
+
+/** One face of an Any Ranked key: a board's rank record, or a board's statistic value. */
+type RotationSlide = { kind: "rank"; slide: RankSlide } | { kind: "metric"; view: KeyView };
+
+/** Caption under an RP number: on Any Ranked the board it came from, else the playlist. */
+function rpCaption(playlist: PlaylistFilter, slide: RankSlide): string {
+	if (playlist === "any-ranked" && slide.board) return BOARD_CAPTIONS[slide.board];
+	return PLAYLIST_CAPTIONS[playlist] || "RANKED";
+}
+
+/**
+ * Board name an Any Ranked slide belongs to. Any Ranked has no ladder of its own,
+ * so every face names the board it came from instead.
+ */
+function boardName(playlist: PlaylistFilter, board: RankBoard | undefined): string | undefined {
+	if (playlist !== "any-ranked" || !board) return undefined;
+	return BOARD_CAPTIONS[board];
+}
+
+/** Caption of a rotating statistic: the period plus the board, never "Any Ranked". */
+function boardCaption(settings: NormalizedKeySettings, playlist: PlaylistFilter): string | undefined {
+	const board = PLAYLIST_BOARDS[playlist];
+	return board ? `${PERIOD_LABELS[settings.period]} · ${BOARD_CAPTIONS[board]}` : undefined;
+}
+
+/** Board of a rotating statistic for the gauge corner, where `SOLO/DUO` is too wide. */
+function boardCorner(playlist: PlaylistFilter): string | undefined {
+	const board = PLAYLIST_BOARDS[playlist];
+	return board ? BOARD_CORNERS[board] : undefined;
 }
 
 /**
@@ -78,6 +159,10 @@ interface ActionRuntime {
 	/** Marquee animation for text that does not fit the key. */
 	scrollTimer: ReturnType<typeof setInterval> | undefined;
 	scrollPhase: number;
+	/** Faces an Any Ranked key flips through; empty for other playlists. */
+	rotationSlides: RotationSlide[] | undefined;
+	rotationIndex: number;
+	rotationTimer: ReturnType<typeof setInterval> | undefined;
 	/** Set when the key disappeared; late async results must not paint or animate. */
 	disposed?: boolean;
 	/** One flipbook at a time for this key. */
@@ -134,6 +219,9 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 			generation: 0,
 			scrollTimer: undefined,
 			scrollPhase: 0,
+			rotationSlides: undefined,
+			rotationIndex: 0,
+			rotationTimer: undefined,
 			animator: new KeyAnimator(),
 		});
 
@@ -150,6 +238,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		const runtime = this.runtimes.get(ev.action.id);
 		if (runtime) runtime.disposed = true;
 		runtime?.animator.cancel();
+		if (runtime) this.resetRotation(runtime);
 		this.stopTimer(ev.action.id);
 		this.runtimes.delete(ev.action.id);
 	}
@@ -307,10 +396,13 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 
 		try {
 			if (!target.profileId) {
+				this.resetRotation(runtime);
 				await this.clearTitle(runtime);
 				await this.show(runtime, buildKeyView({ profileSelected: false, settings, loading: false }));
 				return { ok: false };
 			}
+			// Locals keep the narrowing inside the callbacks below.
+			const profileId = target.profileId;
 
 			// A loading view is only useful before the key has shown anything; repainting
 			// it on every refresh would flash the key and defeat the change check below.
@@ -325,34 +417,45 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 				return { ok: true };
 			}
 
+			if (isRpMetric(settings.metric)) {
+				await this.renderRank(runtime, settings.metric, target.profileId, generation);
+				return { ok: true };
+			}
+
 			// Any other metric owns the key image only: a rank title would go stale.
+			this.resetRotation(runtime);
 			await this.clearTitle(runtime);
 
 			const boundsRange = gaugeRangeFor(settings);
-			const response = await this.service.evaluate({
-				profileId: target.profileId,
-				metric: settings.metric,
-				period: settings.period,
-				playlist: settings.playlist,
-				timezone: systemTimeZone(),
-				...(boundsRange ? { boundsRange } : {}),
-			});
+			// Stats.CC has no combined ranked board: Any Ranked reads each one and the
+			// key flips through them, the way the rank metrics above do.
+			const playlists = settings.playlist === "any-ranked" ? RANKED_BOARDS : [settings.playlist];
+			const responses = await Promise.all(
+				playlists.map((playlist) =>
+					this.service.evaluate({
+						profileId,
+						metric: settings.metric,
+						period: settings.period,
+						playlist,
+						timezone: systemTimeZone(),
+						...(boundsRange ? { boundsRange } : {}),
+					}),
+				),
+			);
 
 			if (generation !== runtime.generation) return { ok: false };
 
-			await this.show(
-				runtime,
-				buildKeyView({
-					profileSelected: true,
-					settings,
-					loading: false,
-					metricResult: response.result,
-					bounds: response.bounds ?? null,
-				}),
-			);
-			return { ok: response.result.ok };
+			const slides = this.metricSlides(settings, playlists, responses);
+			const first = slides[0];
+			if (!first) return { ok: false };
+			runtime.rotationSlides = slides;
+			runtime.rotationIndex = 0;
+			await this.show(runtime, first.view);
+			this.startRotation(runtime);
+			return { ok: responses.some((response) => response.result.ok) };
 		} catch (error) {
 			if (generation !== runtime.generation) return { ok: false };
+			this.resetRotation(runtime);
 			const info = toKeyError(error);
 			await this.clearTitle(runtime);
 			await this.show(runtime, buildKeyView({ profileSelected: true, settings, loading: false, error: info }));
@@ -369,8 +472,9 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 	}
 
 	/**
-	 * Rank metric: the key shows the bundled badge (falling back to an SVG view),
-	 * and the key's Title carries the rank name or its RP, as the user chose.
+	 * Rank and RP metrics: the badge (or the number) of one board, plus the Title for
+	 * the rank badges. Any Ranked has no single board, so the key collects every
+	 * board the player has a record on and flips through them like the info bar.
 	 */
 	private async renderRank(
 		runtime: ActionRuntime,
@@ -378,18 +482,107 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		profileId: string,
 		generation: number,
 	): Promise<void> {
+		this.stopRotation(runtime);
 		const settings = runtime.settings;
-		const peak = metric === "peak-rank";
-		const rank = peak
-			? await this.service.getPeakRank(profileId, settings.playlist)
-			: await this.service.getCurrentRank(profileId, settings.playlist);
+		const slides = await this.rankSlides(metric, profileId, settings.playlist);
 		if (generation !== runtime.generation) return;
-		// The rank badge is a bitmap, not an SVG frame: stop any value flipbook and
-		// forget the old view so switching back does not animate from stale data.
+		const first = slides[0];
+		if (!first) return;
+
+		// A rank badge is a bitmap, not an SVG frame: stop any value flipbook and
+		// forget the old view so switching boards does not animate from stale data.
 		runtime.animator.cancel();
 		runtime.displayed = undefined;
+		runtime.rotationSlides = slides.map((slide) => ({ kind: "rank" as const, slide }));
+		runtime.rotationIndex = 0;
+		await this.paintRank(runtime, metric, first);
+		this.startRotation(runtime);
+	}
 
-		const artwork = bundledIconDataUri(rankIconRelativePath(rank.slug) ?? UNRANKED_ARTWORK);
+	/** Reads the rank or RP record of each board Any Ranked would flip through. */
+	private async rankSlides(metric: MetricId, profileId: string, playlist: PlaylistFilter): Promise<RankSlide[]> {
+		const peak = isPeakMetric(metric);
+		if (playlist !== "any-ranked") {
+			return [
+				peak
+					? peakSlide(await this.service.getPeakRank(profileId, playlist))
+					: currentSlide(await this.service.getCurrentRank(profileId, playlist)),
+			];
+		}
+
+		// Stats.CC has no combined ranked board: each one is read and rotated.
+		if (peak) {
+			const peaks = await Promise.all([
+				this.service.getPeakRank(profileId, "ranked"),
+				this.service.getPeakRank(profileId, "ranked-solo"),
+				this.service.getPeakRank(profileId, "legend-division"),
+			]);
+			return rankRotation(peaks).map(peakSlide);
+		}
+		const ranks = await Promise.all([
+			this.service.getCurrentRank(profileId, "ranked"),
+			this.service.getCurrentRank(profileId, "ranked-solo"),
+			this.service.getCurrentRank(profileId, "legend-division"),
+		]);
+		return rankRotation(ranks).map(currentSlide);
+	}
+
+	/**
+	 * Views of the boards Any Ranked flips through. A board the statistic has no data
+	 * for is skipped, the way an unplaced rank is; with no data anywhere the first
+	 * board stays, so the key still explains the empty window.
+	 */
+	private metricSlides(
+		settings: NormalizedKeySettings,
+		playlists: readonly PlaylistFilter[],
+		responses: readonly MetricResponse[],
+	): { kind: "metric"; view: KeyView }[] {
+		const entries = responses.map((response, index) => ({
+			playlist: playlists[index] ?? settings.playlist,
+			response,
+		}));
+		const withData = entries.filter((entry) => entry.response.result.ok);
+		const shown = withData.length > 0 ? withData : entries.slice(0, 1);
+		return shown.map(({ playlist, response }) => ({
+			kind: "metric" as const,
+			view: buildKeyView({
+				profileSelected: true,
+				settings: { ...settings, playlist },
+				loading: false,
+				metricResult: response.result,
+				bounds: response.bounds ?? null,
+				...(playlists.length > 1
+					? { captionOverride: boardCaption(settings, playlist), boardLabel: boardCorner(playlist) }
+					: {}),
+			}),
+		}));
+	}
+
+	/** Paints one board's rank badge, or its RP number, onto the key. */
+	private async paintRank(runtime: ActionRuntime, metric: MetricId, slide: RankSlide): Promise<void> {
+		const settings = runtime.settings;
+		if (isRpMetric(metric)) {
+			// A number has no use for a stale rank title from an earlier metric.
+			await this.clearTitle(runtime);
+			const points = slide.points;
+			const view: KeyView = {
+				label: METRIC_LABELS[metric],
+				value: points === null ? "—" : formatCount(points),
+				caption: points === null ? "No rank" : rpCaption(settings.playlist, slide),
+				period: "SEASON",
+				tone: points === null ? "muted" : "default",
+				style: settings.displayStyle,
+				backgroundColor: settings.backgroundColor,
+			};
+			if (points !== null) view.numeric = { value: points, kind: "count" };
+			await this.show(runtime, view);
+			return;
+		}
+
+		// A rank badge is only artwork: the Title is the one place that can say which
+		// ladder the badge belongs to while Any Ranked flips the boards.
+		const board = boardName(settings.playlist, slide.board);
+		const artwork = bundledIconDataUri(rankIconRelativePath(slide.slug) ?? UNRANKED_ARTWORK);
 		if (artwork) {
 			this.stopScroll(runtime);
 			if (runtime.lastImage !== artwork) {
@@ -403,18 +596,64 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 				}
 			}
 		} else {
+			const points = slide.points === null ? "THIS SEASON" : `${formatCount(slide.points)} RP`;
 			await this.show(runtime, {
-				label: peak ? "PEAK RANK" : "CURRENT RANK",
-				value: rank.display,
-				caption: rank.points === null ? "THIS SEASON" : `${formatCount(rank.points)} RP`,
+				label: metric === "peak-rank" ? "PEAK RANK" : "CURRENT RANK",
+				value: slide.display,
+				caption: board ? `${board} · ${points}` : points,
 				period: "",
-				tone: rank.slug ? "default" : "muted",
+				tone: slide.slug ? "default" : "muted",
 				style: settings.displayStyle,
 				backgroundColor: settings.backgroundColor,
 			});
 		}
 
-		await this.paintTitle(runtime, rankTitle(rank.display, rank.points));
+		const title = rankTitle(slide.display, slide.points);
+		await this.paintTitle(runtime, board ? `${board} · ${title}` : title);
+	}
+
+	/** Drops the rotating boards so a later repaint cannot reuse a stale set. */
+	private resetRotation(runtime: ActionRuntime): void {
+		this.stopRotation(runtime);
+		runtime.rotationSlides = undefined;
+		runtime.rotationIndex = 0;
+	}
+
+	private stopRotation(runtime: ActionRuntime): void {
+		if (!runtime.rotationTimer) return;
+		clearInterval(runtime.rotationTimer);
+		runtime.rotationTimer = undefined;
+	}
+
+	/** Paints one board's face, whichever kind of statistic the key shows. */
+	private async paintSlide(runtime: ActionRuntime, slide: RotationSlide): Promise<void> {
+		if (slide.kind === "rank") {
+			await this.paintRank(runtime, runtime.settings.metric, slide.slide);
+			return;
+		}
+		await this.show(runtime, slide.view);
+	}
+
+	/**
+	 * Any Ranked alternates the boards from data the key already holds: a flip costs
+	 * no request. The key's own interval drives it; a single board never starts one.
+	 */
+	private startRotation(runtime: ActionRuntime): void {
+		this.stopRotation(runtime);
+		if (runtime.settings.playlist !== "any-ranked") return;
+		if ((runtime.rotationSlides?.length ?? 0) < 2) return;
+		runtime.rotationTimer = setInterval(() => {
+			const slides = runtime.rotationSlides;
+			if (runtime.disposed || runtime.busy || !slides || slides.length < 2) return;
+			runtime.rotationIndex = (runtime.rotationIndex + 1) % slides.length;
+			const slide = slides[runtime.rotationIndex];
+			if (!slide) return;
+			// Another board's value is not a change of this one: paint it plainly.
+			runtime.animator.cancel();
+			runtime.displayed = undefined;
+			void this.paintSlide(runtime, slide);
+		}, runtime.settings.rotateSeconds * 1000);
+		runtime.rotationTimer.unref?.();
 	}
 
 	/** Writes the key title only when it changes; the plugin overrides this field. */

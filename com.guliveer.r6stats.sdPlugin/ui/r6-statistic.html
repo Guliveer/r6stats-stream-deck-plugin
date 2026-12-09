@@ -25,6 +25,8 @@
 						<option value="headshot-percentage">Headshot %</option>
 						<option value="rank">Current rank</option>
 						<option value="peak-rank">Peak rank</option>
+						<option value="current-rp">Current RP</option>
+						<option value="peak-rp">Peak RP</option>
 					</sdpi-select>
 				</sdpi-item>
 
@@ -51,6 +53,16 @@
 						<option value="all">All playlists</option>
 					</sdpi-select>
 				</sdpi-item>
+
+				<div id="rotationSection" hidden>
+					<sdpi-item label="Rotate every">
+						<input id="rotateSeconds" type="number" class="pi-input" min="3" max="60" step="1" placeholder="5" />
+					</sdpi-item>
+					<p class="pi-note">
+						Seconds between the boards on Any Ranked (3–60): Flex, Solo/Duo and Legend are shown one at a time. Boards
+						without data for the statistic are skipped.
+					</p>
+				</div>
 
 				<sdpi-item id="displayItem" label="Display">
 					<select id="displayStyle" class="pi-input">

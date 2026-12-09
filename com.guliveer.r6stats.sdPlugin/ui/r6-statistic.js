@@ -8,6 +8,8 @@
 	const GAUGE_METRICS = ["kd", "rp-change", "win-rate", "kills", "deaths", "kpm", "matches", "headshot-percentage"];
 	/** Statistics painted from the season record: no period or display style; the playlist picks the board. */
 	const RANK_METRICS = ["rank", "peak-rank"];
+	/** The same season records as numbers: no period, but the display style still applies. */
+	const RP_METRICS = ["current-rp", "peak-rp"];
 	/** Labels and documented order of the statistics the "next statistic" step walks. */
 	const METRIC_NAMES = {
 		kd: "K/D ratio",
@@ -22,8 +24,14 @@
 		"headshot-percentage": "Headshot %",
 		rank: "Current rank",
 		"peak-rank": "Peak rank",
+		"current-rp": "Current RP",
+		"peak-rp": "Peak RP",
 	};
 	const METRIC_IDS = Object.keys(METRIC_NAMES);
+	/** Bounds of the per-key rotation interval while Any Ranked is selected. */
+	const MIN_ROTATE_SECONDS = 3;
+	const MAX_ROTATE_SECONDS = 60;
+	const DEFAULT_ROTATE_SECONDS = 5;
 
 	const elements = {
 		backgroundColor: document.getElementById("backgroundColor"),
@@ -43,6 +51,8 @@
 		displayStyle: document.getElementById("displayStyle"),
 		periodItem: document.getElementById("periodItem"),
 		playlistItem: document.getElementById("playlistItem"),
+		rotationSection: document.getElementById("rotationSection"),
+		rotateSeconds: document.getElementById("rotateSeconds"),
 		displayItem: document.getElementById("displayItem"),
 		displayGaugeOption: document.getElementById("displayGaugeOption"),
 		rankNote: document.getElementById("rankNote"),
@@ -220,13 +230,20 @@
 	function applySupport(settings) {
 		const metric = typeof settings.metric === "string" ? settings.metric : "kd";
 		const rank = RANK_METRICS.includes(metric);
+		const seasonOnly = rank || RP_METRICS.includes(metric);
 		const gaugeMetric = GAUGE_METRICS.includes(metric);
-		elements.periodItem.hidden = rank;
+		elements.periodItem.hidden = seasonOnly;
+		// Every statistic rotates on Any Ranked, so the interval shows for all of them.
+		const rotating = settings.playlist === "any-ranked";
+		elements.rotationSection.hidden = !rotating;
+		elements.rotateSeconds.disabled = !rotating;
+		const seconds = Number(settings.rotateSeconds);
+		elements.rotateSeconds.value = String(Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_ROTATE_SECONDS);
 		elements.displayItem.hidden = rank;
 		elements.rankNote.hidden = !rank;
 		elements.displayGaugeOption.hidden = !gaugeMetric;
 		elements.displayGaugeOption.disabled = !gaugeMetric;
-		elements.pressPeriodOption.hidden = rank;
+		elements.pressPeriodOption.hidden = seasonOnly;
 		elements.pressDisplayOption.hidden = rank;
 
 		const field = Array.isArray(settings.cycleFields) ? settings.cycleFields[0] : undefined;
@@ -381,6 +398,16 @@
 
 	elements.resetBackground.addEventListener("click", () => {
 		void saveBackground("");
+	});
+
+	elements.rotateSeconds.addEventListener("change", () => {
+		const parsed = Number.parseInt(elements.rotateSeconds.value, 10);
+		const seconds = Math.min(
+			MAX_ROTATE_SECONDS,
+			Math.max(MIN_ROTATE_SECONDS, Number.isFinite(parsed) ? parsed : DEFAULT_ROTATE_SECONDS),
+		);
+		elements.rotateSeconds.value = String(seconds);
+		void saveActionSettings({ rotateSeconds: seconds });
 	});
 
 	elements.gaugeMin.addEventListener("change", () => void saveGaugeBound("gaugeMin", elements.gaugeMin.value));

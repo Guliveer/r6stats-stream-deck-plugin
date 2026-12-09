@@ -211,6 +211,7 @@ describe("peakRankFrom", () => {
 		const profile = { ...profileFixture, ranked_season_records: {} } as FullProfileEntity;
 		expect(peakRankFrom(profile, configFixture)).toEqual({
 			slug: undefined,
+			board: undefined,
 			display: "No Rank",
 			points: null,
 		});
@@ -219,6 +220,7 @@ describe("peakRankFrom", () => {
 	it("reads the Solo/Duo board's peak for that playlist", () => {
 		expect(peakRankFrom(profileFixture, configFixture, "ranked-solo")).toEqual({
 			slug: "v7-champion-i",
+			board: "solo",
 			display: "Champion I",
 			points: 1204,
 		});

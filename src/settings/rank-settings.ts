@@ -1,3 +1,4 @@
+import { DEFAULT_ROTATE_SECONDS, MAX_ROTATE_SECONDS, MIN_ROTATE_SECONDS } from "./types";
 import type { PlayerOverride, PlaylistFilter } from "./types";
 import { effectiveRefreshSeconds, normalizePlayerOverride, type SettingsIssue } from "./normalize";
 
@@ -28,9 +29,9 @@ export type RankAccentMode = "plugin" | "tier" | "custom";
 export const RANK_ACCENT_MODES: readonly RankAccentMode[] = ["plugin", "tier", "custom"];
 
 /** Seconds between the board flips while Any Ranked is selected. */
-export const MIN_RANK_ROTATE_SECONDS = 3;
-export const MAX_RANK_ROTATE_SECONDS = 60;
-export const DEFAULT_RANK_ROTATE_SECONDS = 5;
+export const MIN_RANK_ROTATE_SECONDS = MIN_ROTATE_SECONDS;
+export const MAX_RANK_ROTATE_SECONDS = MAX_ROTATE_SECONDS;
+export const DEFAULT_RANK_ROTATE_SECONDS = DEFAULT_ROTATE_SECONDS;
 
 export const MIN_TITLE_OFFSET = -40;
 export const MAX_TITLE_OFFSET = 40;

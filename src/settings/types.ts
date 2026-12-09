@@ -16,6 +16,8 @@ export const METRIC_IDS = [
 	"headshot-percentage",
 	"rank",
 	"peak-rank",
+	"current-rp",
+	"peak-rp",
 ] as const;
 
 export type MetricId = (typeof METRIC_IDS)[number];
@@ -33,6 +35,8 @@ export const METRIC_LABELS: Record<MetricId, string> = {
 	"headshot-percentage": "HS %",
 	rank: "RANK",
 	"peak-rank": "PEAK",
+	"current-rp": "CURRENT RP",
+	"peak-rp": "PEAK RP",
 };
 
 export const METRIC_DESCRIPTIONS: Record<MetricId, string> = {
@@ -51,6 +55,10 @@ export const METRIC_DESCRIPTIONS: Record<MetricId, string> = {
 	rank: "Current-season rank: the key shows the rank badge and writes the rank name with its RP into the Title.",
 	"peak-rank":
 		"Peak rank reached in the current season: the key shows that rank's badge and writes its name with the peak RP into the Title.",
+	"current-rp":
+		"Rank points of the current-season rank on the selected board: the same record as Current rank, shown as the number instead of the badge.",
+	"peak-rp":
+		"Highest rank points reached this season on the selected board: the same record as Peak rank, shown as the number instead of the badge.",
 };
 
 export const PERIOD_IDS = ["6h", "12h", "24h", "today", "7d", "30d", "season"] as const;
@@ -111,6 +119,14 @@ export const PLAYLIST_CAPTIONS: Record<PlaylistFilter, string> = {
 	"quick-match": "QUICK MATCH",
 	unranked: "UNRANKED",
 };
+
+/**
+ * Seconds between the boards an Any Ranked key flips through. The info bar and
+ * the statistic keys share these bounds; the minimum is 3 s so a flip can be read.
+ */
+export const MIN_ROTATE_SECONDS = 3;
+export const MAX_ROTATE_SECONDS = 60;
+export const DEFAULT_ROTATE_SECONDS = 5;
 
 export const DISPLAY_STYLES = ["value", "label-value", "gauge"] as const;
 
@@ -185,6 +201,8 @@ export type KeySettings = {
 	metric?: MetricId;
 	period?: PeriodId;
 	playlist?: PlaylistFilter;
+	/** Seconds between the boards an Any Ranked key flips through. */
+	rotateSeconds?: number;
 	/** Seconds; 0 or absent means "use the plugin-wide interval". */
 	refreshInterval?: number;
 	displayStyle?: DisplayStyle;
@@ -256,6 +274,8 @@ export interface NormalizedKeySettings extends PlayerOverride {
 	metric: MetricId;
 	period: PeriodId;
 	playlist: PlaylistFilter;
+	/** Seconds between the boards on Any Ranked; ignored by the other playlists. */
+	rotateSeconds: number;
 	refreshInterval: number;
 	displayStyle: DisplayStyle;
 	/** `""` means the default dark gradient. */
@@ -285,6 +305,7 @@ export const DEFAULT_KEY_SETTINGS: NormalizedKeySettings = {
 	metric: "kd",
 	period: "24h",
 	playlist: "ranked",
+	rotateSeconds: DEFAULT_ROTATE_SECONDS,
 	refreshInterval: 0,
 	displayStyle: "label-value",
 	backgroundColor: "",

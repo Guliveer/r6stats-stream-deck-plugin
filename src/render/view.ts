@@ -70,6 +70,16 @@ export interface KeyViewInput {
 	metricResult?: MetricResult | null;
 	/** Minimum and maximum of the metric inside the same period, when requested. */
 	bounds?: KeyBounds | null;
+	/**
+	 * Caption of the value view, for a rotating Any Ranked key that names the board
+	 * on screen. State views (no data, an error) keep their own text.
+	 */
+	captionOverride?: string;
+	/**
+	 * Board of a rotating Any Ranked key for the gauge ring's free corner: a ring has
+	 * no caption line, so the board takes the slot the period would use.
+	 */
+	boardLabel?: string;
 }
 
 const METRIC_TONES: Partial<Record<MetricId, KeyTone>> = { "rp-change": "default" };
@@ -194,7 +204,7 @@ export function buildKeyView(input: KeyViewInput): KeyView {
 	}
 
 	const label = METRIC_LABELS[settings.metric];
-	const caption = captionFor(settings);
+	const caption = input.captionOverride ?? captionFor(settings);
 
 	if (input.loading || !input.metricResult) {
 		return stateView(settings, label, "…", caption, "muted");
@@ -228,6 +238,9 @@ export function buildKeyView(input: KeyViewInput): KeyView {
 	const gauge = gaugeFor(settings, result.value, input.bounds);
 	if (gauge?.gauge) {
 		view.gauge = gauge.gauge;
+		// The ring fills the face below the label, so the board is named where the
+		// period normally sits: a rotating value would otherwise be unattributed.
+		if (input.boardLabel) view.period = input.boardLabel;
 	} else if (gauge?.rangeMissing) {
 		view.rangeMissing = true;
 		view.caption = "NO RANGE";

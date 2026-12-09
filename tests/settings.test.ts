@@ -21,6 +21,7 @@ describe("normalizeKeySettings", () => {
 			metric: "kd",
 			period: "24h",
 			playlist: "ranked",
+			rotateSeconds: 5,
 			refreshInterval: 0,
 			displayStyle: "label-value",
 			backgroundColor: "",
@@ -50,6 +51,7 @@ describe("normalizeKeySettings", () => {
 			metric: "win-rate",
 			period: "season",
 			playlist: "all",
+			rotateSeconds: 5,
 			refreshInterval: 60,
 			displayStyle: "gauge",
 			backgroundColor: "",
@@ -68,6 +70,14 @@ describe("normalizeKeySettings", () => {
 
 	it("keeps the Ranked Solo/Duo playlist added with Operation Vital Signal", () => {
 		expect(normalizeKeySettings({ playlist: "ranked-solo" }).playlist).toBe("ranked-solo");
+	});
+
+	it("keeps the Any Ranked rotation interval inside 3–60 seconds, defaulting to 5", () => {
+		expect(normalizeKeySettings({}).rotateSeconds).toBe(5);
+		expect(normalizeKeySettings({ rotateSeconds: 10 }).rotateSeconds).toBe(10);
+		expect(normalizeKeySettings({ rotateSeconds: 1 }).rotateSeconds).toBe(3);
+		expect(normalizeKeySettings({ rotateSeconds: 600 }).rotateSeconds).toBe(60);
+		expect(normalizeKeySettings({ rotateSeconds: "8" as never }).rotateSeconds).toBe(8);
 	});
 
 	it("keeps a valid gauge range and reads its bounds", () => {

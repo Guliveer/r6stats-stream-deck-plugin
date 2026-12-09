@@ -4,6 +4,9 @@ import {
 	DEFAULT_KEY_SETTINGS,
 	DEFAULT_ANIMATION_MODE,
 	DEFAULT_REFRESH_SECONDS,
+	DEFAULT_ROTATE_SECONDS,
+	MAX_ROTATE_SECONDS,
+	MIN_ROTATE_SECONDS,
 	DISPLAY_STYLES,
 	GAUGE_RANGES,
 	MAX_REFRESH_SECONDS,
@@ -153,12 +156,23 @@ function optionalNumber(value: unknown): number | null {
 	return typeof numeric === "number" && Number.isFinite(numeric) ? numeric : null;
 }
 
+/**
+ * Coerces the Any Ranked flip interval into 3–60 seconds. Numeric strings are
+ * accepted because the property inspector's inputs persist strings.
+ */
+export function clampRotateSeconds(value: unknown): number {
+	const numeric = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+	if (typeof numeric !== "number" || !Number.isFinite(numeric)) return DEFAULT_ROTATE_SECONDS;
+	return Math.min(MAX_ROTATE_SECONDS, Math.max(MIN_ROTATE_SECONDS, Math.round(numeric)));
+}
+
 export function normalizeKeySettings(settings: KeySettings | undefined): NormalizedKeySettings {
 	const raw: Record<string, unknown> = isRecord(settings) ? settings : {};
 	return {
 		metric: pick(raw.metric, METRIC_IDS, DEFAULT_KEY_SETTINGS.metric),
 		period: pick(raw.period, PERIOD_IDS, DEFAULT_KEY_SETTINGS.period),
 		playlist: pick(raw.playlist, PLAYLIST_FILTERS, DEFAULT_KEY_SETTINGS.playlist),
+		rotateSeconds: clampRotateSeconds(raw.rotateSeconds),
 		refreshInterval: clampRefreshSeconds(raw.refreshInterval, DEFAULT_KEY_SETTINGS.refreshInterval),
 		displayStyle: pick(raw.displayStyle, DISPLAY_STYLES, DEFAULT_KEY_SETTINGS.displayStyle),
 		backgroundColor: normalizeHexColor(raw.backgroundColor),

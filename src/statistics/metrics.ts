@@ -131,6 +131,8 @@ export function computeMetric(metric: MetricId, input: MetricInput): MetricResul
 		// never aggregated from the summary, so they carry no summary value.
 		case "rank":
 		case "peak-rank":
+		case "current-rp":
+		case "peak-rp":
 			return { ok: false, reason: "no-data" };
 	}
 }

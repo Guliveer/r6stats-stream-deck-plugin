@@ -122,6 +122,8 @@ export interface CurrentRank {
 export interface PeakRank {
 	/** Rank slug of the season's best result; `undefined` when unplaced. */
 	slug: string | undefined;
+	/** Ranked board the peak came from; `undefined` when the player has no record. */
+	board?: RankBoard;
 	display: string;
 	points: number | null;
 }
@@ -202,17 +204,18 @@ export function peakRankFrom(
 	const points = record?.max_rank_points;
 	return {
 		slug,
+		board: entry?.board,
 		display: entity?.display ?? (slug ? humanizeRankSlug(slug) : "No Rank"),
 		points: typeof points === "number" && Number.isFinite(points) ? points : null,
 	};
 }
 
 /**
- * Ranks an Any Ranked info bar rotates through: one per board the player has a
- * record on, in the order they were asked for. With no placed board the first
- * entry stays, so the bar still explains that the season is unplaced.
+ * Ranks an Any Ranked key or info bar rotates through: one per board the player
+ * has a record on, in the order they were asked for. With no placed board the
+ * first entry stays, so it still explains that the season is unplaced.
  */
-export function rankRotation(ranks: readonly CurrentRank[]): CurrentRank[] {
+export function rankRotation<T extends { slug: string | undefined }>(ranks: readonly T[]): T[] {
 	const placed = ranks.filter((rank) => rank.slug !== undefined);
 	if (placed.length > 0) return placed;
 	return ranks.slice(0, 1);
