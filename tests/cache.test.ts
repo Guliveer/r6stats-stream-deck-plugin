@@ -79,21 +79,24 @@ describe("MemoryCache", () => {
 	});
 
 	it("applies a changed TTL policy to loads that are already in flight", async () => {
-		const cache = new MemoryCache();
+		let now = 1_000;
+		const cache = new MemoryCache({ now: () => now });
 		let resolve!: (value: string) => void;
 		const load = cache.getOrLoad(
 			"summary:player",
 			5_000,
-			() => new Promise<string>((done) => {
-				resolve = done;
-			}),
+			() =>
+				new Promise<string>((done) => {
+					resolve = done;
+				}),
 		);
 
 		cache.setTtlForPrefix("summary:", 50);
 		resolve("fresh");
 		await load;
+		now += 51;
 
-		expect(cache.get("summary:player")).toBe("fresh");
+		expect(cache.get("summary:player")).toBeUndefined();
 	});
 
 	it("ignores non-positive TTLs", () => {
