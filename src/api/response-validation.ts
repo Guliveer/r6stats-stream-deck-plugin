@@ -137,7 +137,7 @@ export function parseProfile(payload: unknown): FullProfileEntity {
 	return payload as FullProfileEntity;
 }
 
-/** Reads `RateLimit-*` / `Retry-After` headers into a plain object. */
+/** Reads per-address rate limits and application quota headers into a plain object. */
 export function parseRateLimitHeaders(headers: Headers): RateLimitInfo {
 	const read = (name: string): number | null => {
 		const raw = headers.get(name);
@@ -150,6 +150,9 @@ export function parseRateLimitHeaders(headers: Headers): RateLimitInfo {
 		remaining: read("RateLimit-Remaining"),
 		reset: read("RateLimit-Reset"),
 		retryAfter: read("Retry-After"),
+		quotaLimit: read("x-quota-limit"),
+		quotaRemaining: read("x-quota-remaining"),
+		quotaReset: read("x-quota-reset"),
 	};
 }
 
