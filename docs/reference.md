@@ -365,6 +365,8 @@ Everything honours `prefers-reduced-motion` and no motion is required to read a 
   `position` and `rp`), not a ninth rank: a player's ladder rank stays Champion, and the division keeps
   its own `legend_season_records` entry (points, peak points, regional position) and `legend_session`
   points on each match.
+- Diagnostics: the `x-request-id` response header (or the error body's `request_id`) is retained on
+  API errors so a failing request can be identified when reporting an issue.
 - Rate limits: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `Retry-After` are read
   from every response. The application quota window is also captured from `x-quota-limit`,
   `x-quota-remaining` and `x-quota-reset`. A `429` is retried only when it asks for a wait of 2 seconds
