@@ -76,18 +76,13 @@ export function parseSummary(payload: unknown): ProfileSummaryEntity {
 	for (const key of ["kills", "deaths", "wins", "losses", "abandons", "draws", "rank_points_delta", "matches"]) {
 		requireNumber(summary, key, "summary");
 	}
-	// `streak` is required by the schema; tolerate its absence rather than losing
-	// the whole payload, since no metric depends on it.
-	if (optionalNumber(summary, "streak") === undefined) {
-		(summary as { streak?: number }).streak = 0;
-	}
 	return payload as ProfileSummaryEntity;
 }
 
 /**
- * `GET /v2/profiles/{profile_id}/matches`. Malformed rows are dropped: a single
- * odd match must not blank a key, and every calculation is guarded by its own
- * field checks anyway.
+ * `GET /v2/profiles/{profile_id}/matches`. Keep rows with stable identity and
+ * timestamps even when optional player metrics are absent. Consumers validate
+ * each metric independently; dropping a row here can truncate cursor pagination.
  */
 export function parseMatches(payload: unknown): ProfileMatchEntity[] {
 	const rows = requireArray(payload, "matches");
@@ -96,10 +91,6 @@ export function parseMatches(payload: unknown): ProfileMatchEntity[] {
 		if (typeof row !== "object" || row === null) continue;
 		const match = row as Record<string, unknown>;
 		if (typeof match.id !== "string" || typeof match.ended_at !== "string") continue;
-		const summary = match.player_summary;
-		if (typeof summary !== "object" || summary === null) continue;
-		const player = summary as Record<string, unknown>;
-		if (typeof player.kills !== "number" || typeof player.headshots !== "number") continue;
 		matches.push(match as unknown as ProfileMatchEntity);
 	}
 	return matches;
