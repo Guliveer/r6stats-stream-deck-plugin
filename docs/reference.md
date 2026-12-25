@@ -365,10 +365,15 @@ Everything honours `prefers-reduced-motion` and no motion is required to read a 
   its own `legend_season_records` entry (points, peak points, regional position) and `legend_session`
   points on each match.
 - Rate limits: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `Retry-After` are read
-  from every response. A `429` is retried only when it asks for a wait of 2 seconds or less; otherwise
-  the key shows the wait and the next refresh is scheduled for it (capped at one hour). Network
-  failures, timeouts and `5xx` responses are retried once with a short backoff.
-- Match history is keyset paginated with `before` and 20 matches per page.
+  from every response. The application quota window is also captured from `x-quota-limit`,
+  `x-quota-remaining` and `x-quota-reset`. A `429` is retried only when it asks for a wait of 2 seconds
+  or less; otherwise the key shows the wait and the next refresh is scheduled for it (capped at one
+  hour). Network failures, timeouts (including response-body reads) and `5xx` responses are retried
+  once with a short backoff. The shared client limits concurrent HTTP requests to four.
+- Match history is keyset paginated with `before` and 20 matches per page. It continues until the
+  requested time window is covered or the 10-page safety cap is reached.
+- The in-memory cache deduplicates identical in-flight reads. Invalidating a profile prevents older
+  in-flight responses from repopulating the cache or clearing a newer request.
 
 ## Known limitations
 
@@ -443,13 +448,20 @@ the development build directly. Logs appear in `com.guliveer.r6stats.sdPlugin/lo
 npm test
 ```
 
-325 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
-request deduplication), the cache, period resolution and DST handling, every metric calculation, match
-filtering/aggregation, rendering and formatting, settings normalisation, the statistics service and the
-action itself (per-key isolation, shared requests, no redundant repaints, no key leakage into logs).
+The offline suite covers the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON,
+pagination, request concurrency), cache invalidation races, period resolution and DST handling, metric
+calculations, match filtering/aggregation, rendering, settings normalisation, the statistics service and
+the Stream Deck actions. HTTP is mocked with fixtures derived from the Stats.CC OpenAPI document.
 
-Tests never need a real API key: HTTP is mocked with realistic fixtures derived from the Stats.CC
-OpenAPI document.
+An opt-in live smoke suite checks the current config and the sample profiles Heenull.FLM and SkittIz.
+Run it with `STATS_CC_API_KEY` set to an application key that has both `profiles` and `matches`
+scopes and is allowed to read those profiles:
+
+```bash
+npm run test:live
+```
+
+The live suite is not part of the default offline tests or CI.
 
 > **Toolchain note:** Vitest 4 is used with Vite 7 pinned in `devDependencies`. Newer Vite releases
 > ship a transform that does not accept the standard decorators the official Stream Deck SDK uses for
@@ -491,9 +503,10 @@ com.guliveer.r6stats.sdPlugin/   The plugin itself: manifest, images, layouts, U
 
 ### Architecture
 
-Every statistic key calls the shared `StatisticsService`, which resolves the period and playlist from
-`/v2/config` and reads `/summary` for the aggregates or `/matches` for headshots. Those reads go through
-the shared `MemoryCache` and `StatsApiClient` to `api.stats.cc`, and the answer is turned into a number by
+Every action calls the same `StatisticsService`, which resolves the period and playlist from
+`/v2/config` and reads `/summary` for the aggregates or `/matches` for match-based metrics. Those reads go
+through the shared `MemoryCache` and `StatsApiClient` to `api.stats.cc`; the cache TTL follows the
+shortest refresh interval across all active keys. The answer is turned into a number by
 `computeMetric()`, into a view model by `buildKeyView()` and into an image by `buildKeySvg()` before the
 action calls `setImage()`. The info bar action runs `getCurrentRank()` and `buildRankFeedback()`, then
 calls `setFeedbackLayout()` and `setFeedback()`.
