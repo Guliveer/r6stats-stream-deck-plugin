@@ -226,7 +226,7 @@
 	async function saveActionSettings(patch) {
 		currentSettings = Object.assign({}, currentSettings, patch);
 		try {
-			await client.setSettings(currentSettings);
+			await persistSettings(currentSettings);
 		} catch {
 			setStatus("Could not save the key settings.", "error");
 			return;
@@ -299,18 +299,11 @@
 	async function saveGaugeBound(key, raw) {
 		const parsed = raw.trim() === "" ? null : Number(raw);
 		const value = parsed !== null && Number.isFinite(parsed) ? parsed : null;
-		let latest = currentSettings;
-		try {
-			const payload = await client.getSettings();
-			latest = payload && payload.settings ? payload.settings : currentSettings;
-		} catch {
-			// Fall back to the last known settings.
-		}
 		const patch = {};
 		patch[key] = value;
-		currentSettings = Object.assign({}, latest, patch);
+		currentSettings = Object.assign({}, currentSettings, patch);
 		try {
-			await client.setSettings(currentSettings);
+			await persistSettings(currentSettings);
 		} catch {
 			setStatus("Could not save the gauge range.", "error");
 			return;
