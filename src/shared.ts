@@ -9,7 +9,9 @@ import { StatisticsService } from "./statistics/service";
 export const sharedClient = new StatsApiClient();
 export const sharedCache = new MemoryCache();
 
-/** Services keep their own cache TTL, but share the client and the cached responses. */
+/** One service owns the cache policy shared by every action instance. */
+const sharedService = new StatisticsService(sharedClient, { cache: sharedCache });
+
 export function createSharedService(): StatisticsService {
-	return new StatisticsService(sharedClient, { cache: sharedCache });
+	return sharedService;
 }
