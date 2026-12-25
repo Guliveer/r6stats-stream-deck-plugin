@@ -32,9 +32,6 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Debug test formatting
-        run: npx prettier tests/cache.test.ts tests/shared.test.ts tests/api-client.test.ts src/cache/memory-cache.ts src/statistics/service.ts
-
       - name: Check formatting
         run: npm run format:check
 
