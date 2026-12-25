@@ -90,8 +90,10 @@ export function humanizeSlug(slug: string | undefined): string {
 function normalizeResult(outcome: unknown, config: ConfigEntity | undefined): MatchResult {
 	const slug = typeof outcome === "string" ? outcome.trim() : "";
 	const configured = slug ? config?.profile_match_outcomes?.[slug] : undefined;
-	if (!configured) return "unknown";
-	switch (configured.display.trim().toLowerCase()) {
+	// Config is authoritative when present. Keep the known canonical slugs as a
+	// compatibility fallback for older cached config fixtures without this map.
+	const value = configured?.display.trim().toLowerCase() ?? (config?.profile_match_outcomes ? "" : slug.toLowerCase());
+	switch (value) {
 		case "win":
 		case "won":
 			return "win";
