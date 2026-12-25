@@ -269,6 +269,39 @@ describe("StatsApiClient", () => {
 		expect(peak).toBe(2);
 	});
 
+	it("holds other requests during a shared rate-limit cooldown", async () => {
+		let calls = 0;
+		const fetchImpl = vi.fn(async () => {
+			calls += 1;
+			if (calls === 1) {
+				return jsonResponse({
+					status: 429,
+					headers: {
+						"Retry-After": "1",
+						"RateLimit-Limit": "1",
+						"RateLimit-Remaining": "0",
+						"RateLimit-Reset": "1",
+					},
+					body: { kind: "rate_limited", message: "Too many requests" },
+				});
+			}
+			return jsonResponse({ body: configFixture });
+		});
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			maxConcurrentRequests: 1,
+			maxRetries: 0,
+		});
+		const startedAt = Date.now();
+
+		const results = await Promise.allSettled([client.getConfig(), client.getConfig()]);
+
+		expect(results[0]?.status).toBe("rejected");
+		expect(results[1]?.status).toBe("fulfilled");
+		expect(Date.now() - startedAt).toBeGreaterThanOrEqual(900);
+		expect(fetchImpl).toHaveBeenCalledTimes(2);
+	});
+
 	it("sends an explicitly configured API key without exposing it in URLs", async () => {
 		const mock = createFetchMock([jsonResponse({ body: summaryFixture })]);
 		const client = new StatsApiClient({ fetchImpl: mock.fetchImpl, apiKey: "scc_sk_test-only" });
