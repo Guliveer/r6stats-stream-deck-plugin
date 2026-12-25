@@ -16,7 +16,7 @@ import type {
 	SearchProfileEntity,
 } from "./types";
 
-/** Base URL of the Statistics.CC Siege API, as documented at https://api.stats.cc/siege/docs. */
+/** Base URL of the Statistics.CC Siege API, as documented at https://r6.stats.cc/docs. */
 export const STATS_CC_BASE_URL = "https://api.stats.cc/siege";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
