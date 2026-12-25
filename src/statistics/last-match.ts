@@ -87,8 +87,11 @@ export function humanizeSlug(slug: string | undefined): string {
 		.join(" ");
 }
 
-function normalizeResult(outcome: unknown): MatchResult {
-	switch (typeof outcome === "string" ? outcome.trim().toLowerCase() : "") {
+function normalizeResult(outcome: unknown, config: ConfigEntity | undefined): MatchResult {
+	const slug = typeof outcome === "string" ? outcome.trim() : "";
+	const configured = slug ? config?.profile_match_outcomes?.[slug] : undefined;
+	if (!configured) return "unknown";
+	switch (configured.display.trim().toLowerCase()) {
 		case "win":
 		case "won":
 			return "win";
@@ -175,7 +178,7 @@ export interface MatchSummary {
  */
 export function summarizeMatch(match: ProfileMatchEntity, config: ConfigEntity | undefined): MatchSummary {
 	const player = match.player_summary;
-	const result = normalizeResult(player?.outcome);
+	const result = normalizeResult(player?.outcome, config);
 	const map = humanizeSlug(match.map);
 	const mode = config?.modes?.[match.mode]?.display ?? humanizeSlug(match.mode);
 	const kills = Number.isFinite(player?.kills) ? player.kills : 0;
