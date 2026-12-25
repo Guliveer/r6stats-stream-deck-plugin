@@ -32,6 +32,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Debug Prettier output
+        run: npx prettier tests/api-client.test.ts
+
       - name: Check formatting
         run: npm run format:check
 
