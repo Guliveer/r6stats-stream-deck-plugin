@@ -306,10 +306,14 @@ describe("StatsApiClient", () => {
 			maxRetries: 0,
 		});
 
-		const [first, second] = await Promise.all([
-			client.getConfig().catch((error: unknown) => error as StatsApiError),
-			client.getConfig().catch((error: unknown) => error as StatsApiError),
-		]);
+		const readError = () =>
+			client.getConfig().then(
+				() => {
+					throw new Error("Expected the request to be rate limited.");
+				},
+				(error: unknown) => error as StatsApiError,
+			);
+		const [first, second] = await Promise.all([readError(), readError()]);
 
 		expect(first.retryAfterSeconds).toBe(1);
 		expect(second.retryAfterSeconds).toBe(10);
