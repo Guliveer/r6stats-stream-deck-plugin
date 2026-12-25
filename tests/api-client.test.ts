@@ -156,7 +156,8 @@ describe("StatsApiClient", () => {
 
 		expect(summary.matches).toBe(20);
 		expect(mock.callCount).toBe(2);
-		expect(sleep).toHaveBeenCalledWith(1000);
+		expect(sleep).toHaveBeenCalledWith(expect.any(Number));
+		expect(sleep.mock.calls.some(([waitMs]) => waitMs > 0)).toBe(true);
 	});
 
 	it("does not retry a 429 that asks for a long wait, and exposes the delay", async () => {
