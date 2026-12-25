@@ -2,7 +2,7 @@ import streamDeck from "@elgato/streamdeck";
 import type { JsonValue } from "@elgato/utils";
 
 import type { StatsApiClient } from "../api/client";
-import { isStatsApiError } from "../api/errors";
+import { apiErrorLogMessage, isStatsApiError } from "../api/errors";
 import type { RankEntity } from "../api/types";
 import type { GlobalSettings, NormalizedGlobalSettings } from "../settings/types";
 import { rankDisplayName } from "../statistics/playlists";
@@ -107,6 +107,6 @@ export async function handleCommonPiRequest(request: PiRequest, deps: PiCommonDe
 export function respondPiError(request: PiRequest, error: unknown, scope: string): void {
 	const kind = isStatsApiError(error) ? error.kind : "unknown";
 	const message = isStatsApiError(error) ? error.message : "Unexpected error.";
-	streamDeck.logger.warn(`${scope} property inspector request failed: ${message}`);
+	streamDeck.logger.warn(`${scope} property inspector request failed: ${apiErrorLogMessage(error)}`);
 	respondToInspector({ event: "error", requestId: request.requestId, message, kind });
 }
