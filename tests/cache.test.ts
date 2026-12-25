@@ -110,6 +110,7 @@ describe("MemoryCache", () => {
 			}),
 		);
 		const newLoad = cache.getOrLoad("summary:player", 1_000, newLoader);
+		await Promise.resolve();
 		resolveOld("old");
 		await oldLoad;
 
