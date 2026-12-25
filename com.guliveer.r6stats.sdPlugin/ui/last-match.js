@@ -17,6 +17,7 @@
 		["rp", "RP change"],
 		["map", "Map"],
 		["mode", "Mode"],
+		["duration", "Match duration"],
 	];
 
 	const ON_PRESS_VALUES = ["refresh", "step", "statscc", "tracker"];
@@ -63,6 +64,7 @@
 	};
 
 	let settings = {};
+	let settingsWriteQueue = Promise.resolve();
 	/** Ticked fields in the order the key steps through them. */
 	let currentFields = [];
 	const FIELD_VALUES = FIELDS.map(([value]) => value);
@@ -207,8 +209,10 @@
 
 	async function save(patch) {
 		settings = Object.assign({}, settings, patch);
+		const snapshot = { ...settings, ...(Array.isArray(settings.fields) ? { fields: [...settings.fields] } : {}) };
+		settingsWriteQueue = settingsWriteQueue.catch(() => {}).then(() => client.setSettings(snapshot));
 		try {
-			await client.setSettings(settings);
+			await settingsWriteQueue;
 		} catch {
 			U.setStatus(U.el("status"), "Could not save the key settings.", "error");
 		}

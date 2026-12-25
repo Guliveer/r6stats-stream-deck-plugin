@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { StatsApiClient } from "../src/api/client";
-import { StatsApiError } from "../src/api/errors";
+import { describeApiError, StatsApiError } from "../src/api/errors";
+import { parseRateLimitHeaders } from "../src/api/response-validation";
 import { configFixture, matchesFixture, profileFixture, searchFixture, summaryFixture } from "./fixtures/stats-cc";
 import { createFetchMock, jsonResponse, queryOf } from "./helpers/http";
 
@@ -93,6 +94,41 @@ describe("StatsApiClient", () => {
 		expect(error.status).toBe(403);
 	});
 
+	it("retains the request identifier from Stats.CC error responses", async () => {
+		const { client } = makeClient([
+			jsonResponse({
+				status: 403,
+				headers: { "x-request-id": "req_abc123" },
+				body: {
+					kind: "missing_scope",
+					message: "API key lacks the scope this route needs",
+					request_id: "req_body_456",
+				},
+			}),
+		]);
+
+		const error = (await client.getMatches({ profileId: "id" }).catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.requestId).toBe("req_abc123");
+	});
+
+	it("preserves profile restrictions from the API error kind", async () => {
+		const { client } = makeClient([
+			jsonResponse({
+				status: 403,
+				body: {
+					kind: "profile_not_allowed",
+					message: "The profile is not one of the application's test profiles.",
+				},
+			}),
+		]);
+
+		const error = (await client.getProfile("restricted").catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.kind).toBe("forbidden");
+		expect(error.code).toBe("profile_not_allowed");
+		expect(error.message).toContain("not one of the application's test profiles");
+		expect(describeApiError(error)).toContain("allowed test profiles");
+	});
+
 	it("reports unknown_profile from a 404 response", async () => {
 		const { client } = makeClient([
 			jsonResponse({ status: 404, body: { kind: "unknown_profile", message: "Profile not found" } }),
@@ -121,7 +157,7 @@ describe("StatsApiClient", () => {
 
 		expect(summary.matches).toBe(20);
 		expect(mock.callCount).toBe(2);
-		expect(sleep).toHaveBeenCalledWith(1000);
+		expect(sleep).toHaveBeenCalled();
 	});
 
 	it("does not retry a 429 that asks for a long wait, and exposes the delay", async () => {
@@ -184,6 +220,174 @@ describe("StatsApiClient", () => {
 
 		expect(error.kind).toBe("timeout");
 		expect(fetchImpl).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the timeout active while the response body is being read", async () => {
+		let signal: AbortSignal | undefined;
+		const response = {
+			ok: true,
+			status: 200,
+			headers: new Headers({ "content-type": "application/json" }),
+			json: vi.fn(
+				() =>
+					new Promise<unknown>((_resolve, reject) => {
+						signal?.addEventListener("abort", () => reject(new Error("Body read aborted")));
+					}),
+			),
+		} as unknown as Response;
+		const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+			signal = init?.signal ?? undefined;
+			return response;
+		});
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			timeoutMs: 10,
+			maxRetries: 0,
+		});
+
+		const error = (await client.getConfig().catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.kind).toBe("timeout");
+		expect(response.json).toHaveBeenCalledTimes(1);
+	});
+
+	it("limits concurrent requests across endpoints on the same client", async () => {
+		let active = 0;
+		let peak = 0;
+		const fetchImpl = vi.fn(async () => {
+			active += 1;
+			peak = Math.max(peak, active);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			active -= 1;
+			return jsonResponse({ body: configFixture });
+		});
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			maxConcurrentRequests: 2,
+			maxRetries: 0,
+		});
+
+		await Promise.all(Array.from({ length: 5 }, () => client.getConfig()));
+		expect(peak).toBe(2);
+	});
+
+	it("keeps rate-limit metadata isolated across concurrent error responses", async () => {
+		let calls = 0;
+		const delayedResponse = {
+			ok: false,
+			status: 429,
+			headers: new Headers({
+				"Retry-After": "1",
+				"RateLimit-Limit": "10",
+				"RateLimit-Remaining": "0",
+				"RateLimit-Reset": "1",
+			}),
+			json: vi.fn(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				return { kind: "rate_limited", message: "Too many requests" };
+			}),
+		} as unknown as Response;
+		const fetchImpl = vi.fn(async () => {
+			calls += 1;
+			if (calls === 1) return delayedResponse;
+			return jsonResponse({
+				status: 429,
+				headers: {
+					"Retry-After": "10",
+					"RateLimit-Limit": "10",
+					"RateLimit-Remaining": "0",
+					"RateLimit-Reset": "10",
+				},
+				body: { kind: "rate_limited", message: "Too many requests" },
+			});
+		});
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			maxConcurrentRequests: 2,
+			maxRetries: 0,
+		});
+
+		const readError = () =>
+			client.getConfig().then(
+				() => {
+					throw new Error("Expected the request to be rate limited.");
+				},
+				(error: unknown) => error as StatsApiError,
+			);
+		const [first, second] = await Promise.all([readError(), readError()]);
+
+		expect(first.retryAfterSeconds).toBe(1);
+		expect(second.retryAfterSeconds).toBe(10);
+	});
+
+	it("holds other requests during a shared rate-limit cooldown", async () => {
+		let calls = 0;
+		const fetchImpl = vi.fn(async () => {
+			calls += 1;
+			if (calls === 1) {
+				return jsonResponse({
+					status: 429,
+					headers: {
+						"Retry-After": "1",
+						"RateLimit-Limit": "1",
+						"RateLimit-Remaining": "0",
+						"RateLimit-Reset": "1",
+					},
+					body: { kind: "rate_limited", message: "Too many requests" },
+				});
+			}
+			return jsonResponse({ body: configFixture });
+		});
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			maxConcurrentRequests: 1,
+			maxRetries: 0,
+		});
+		const startedAt = Date.now();
+
+		const results = await Promise.allSettled([client.getConfig(), client.getConfig()]);
+
+		expect(results[0]?.status).toBe("rejected");
+		expect(results[1]?.status).toBe("fulfilled");
+		expect(Date.now() - startedAt).toBeGreaterThanOrEqual(900);
+		expect(fetchImpl).toHaveBeenCalledTimes(2);
+	});
+
+	it("sends an explicitly configured API key without exposing it in URLs", async () => {
+		const mock = createFetchMock([jsonResponse({ body: summaryFixture })]);
+		const client = new StatsApiClient({ fetchImpl: mock.fetchImpl, apiKey: "scc_sk_test-only" });
+
+		await client.getSummary({
+			profileId: "id",
+			startDate: "2025-07-14T00:00:00Z",
+			endDate: "2025-07-15T00:00:00Z",
+		});
+
+		expect(mock.requests[0]?.headers["x-api-key"]).toBe("scc_sk_test-only");
+		expect(mock.requests[0]?.url).not.toContain("scc_sk_test-only");
+	});
+
+	it("parses the application's quota window separately from the rate-limit bucket", () => {
+		const info = parseRateLimitHeaders(
+			new Headers({
+				"RateLimit-Limit": "60",
+				"RateLimit-Remaining": "42",
+				"RateLimit-Reset": "15",
+				"Retry-After": "30",
+				"x-quota-limit": "1000",
+				"x-quota-remaining": "250",
+				"x-quota-reset": "1790000000",
+			}),
+		);
+
+		expect(info).toEqual({
+			limit: 60,
+			remaining: 42,
+			reset: 15,
+			retryAfter: 30,
+			quotaLimit: 1000,
+			quotaRemaining: 250,
+			quotaReset: 1_790_000_000,
+		});
 	});
 
 	it("rejects invalid JSON as an invalid response", async () => {

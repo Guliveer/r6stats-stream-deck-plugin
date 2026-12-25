@@ -16,7 +16,7 @@ import type {
 	SearchProfileEntity,
 } from "./types";
 
-/** Base URL of the Statistics.CC Siege API, as documented at https://api.stats.cc/siege/docs. */
+/** Base URL of the Statistics.CC Siege API, as documented at https://r6.stats.cc/docs. */
 export const STATS_CC_BASE_URL = "https://api.stats.cc/siege";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -27,6 +27,10 @@ export interface StatsApiClientOptions {
 	fetchImpl?: FetchLike;
 	/** Per-request timeout, guarded with an AbortController. */
 	timeoutMs?: number;
+	/** Optional application key for live integration tests or explicitly configured clients. */
+	apiKey?: string;
+	/** Maximum number of HTTP requests in flight across this client. */
+	maxConcurrentRequests?: number;
 	/** Sleep implementation, injectable so tests never wait on real backoff. */
 	sleep?: (ms: number) => Promise<void>;
 	/** Retries for network errors, timeouts and 5xx responses. 429s have their own rule. */
@@ -53,12 +57,27 @@ export class StatsApiClient {
 	private readonly sleep: (ms: number) => Promise<void>;
 	private readonly maxRetries: number;
 	private readonly baseRetryDelayMs: number;
-	private lastRateLimit: RateLimitInfo = { limit: null, remaining: null, reset: null, retryAfter: null };
+	private readonly apiKey?: string;
+	private readonly maxConcurrentRequests: number;
+	private activeRequests = 0;
+	private readonly requestQueue: Array<() => void> = [];
+	private cooldownUntil = 0;
+	private lastRateLimit: RateLimitInfo = {
+		limit: null,
+		remaining: null,
+		reset: null,
+		retryAfter: null,
+		quotaLimit: null,
+		quotaRemaining: null,
+		quotaReset: null,
+	};
 
 	constructor(options: StatsApiClientOptions = {}) {
 		this.baseUrl = (options.baseUrl ?? STATS_CC_BASE_URL).replace(/\/+$/, "");
 		this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
 		this.timeoutMs = options.timeoutMs ?? 10_000;
+		this.apiKey = options.apiKey;
+		this.maxConcurrentRequests = Math.max(1, Math.floor(options.maxConcurrentRequests ?? 4));
 		this.sleep = options.sleep ?? defaultSleep;
 		this.maxRetries = options.maxRetries ?? 1;
 		this.baseRetryDelayMs = options.baseRetryDelayMs ?? 750;
@@ -131,6 +150,17 @@ export class StatsApiClient {
 		before?: string;
 		limit?: number;
 	}): Promise<ProfileMatchEntity[]> {
+		return (await this.getMatchesPage(params)).matches;
+	}
+
+	/** Returns parsed rows together with the unfiltered page size for safe pagination. */
+	async getMatchesPage(params: {
+		profileId: string;
+		playlist?: string;
+		season?: string;
+		before?: string;
+		limit?: number;
+	}): Promise<{ matches: ProfileMatchEntity[]; rawCount: number }> {
 		const payload = await this.request(`/v2/profiles/${encodeURIComponent(params.profileId)}/matches`, {
 			query: {
 				playlist: params.playlist,
@@ -139,7 +169,10 @@ export class StatsApiClient {
 				limit: params.limit ?? 20,
 			},
 		});
-		return parseMatches(payload);
+		if (!Array.isArray(payload)) {
+			return { matches: parseMatches(payload), rawCount: 0 };
+		}
+		return { matches: parseMatches(payload), rawCount: payload.length };
 	}
 
 	private buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -152,12 +185,53 @@ export class StatsApiClient {
 	}
 
 	private buildHeaders(): Record<string, string> {
-		// Stats.CC answers anonymous requests; the plugin has no API-key setting.
-		return { accept: "application/json" };
+		// Production remains keyless by default; an explicit key is never persisted or logged.
+		return {
+			accept: "application/json",
+			...(this.apiKey ? { "x-api-key": this.apiKey } : {}),
+		};
+	}
+
+	/** Fair FIFO semaphore shared by every endpoint on this client. */
+	private async acquireRequestSlot(): Promise<() => void> {
+		if (this.activeRequests >= this.maxConcurrentRequests) {
+			await new Promise<void>((resolve) => this.requestQueue.push(resolve));
+		} else {
+			this.activeRequests += 1;
+		}
+
+		let released = false;
+		return () => {
+			if (released) return;
+			released = true;
+			const next = this.requestQueue.shift();
+			if (next) next();
+			else this.activeRequests -= 1;
+		};
 	}
 
 	private backoffMs(attempt: number): number {
 		return this.baseRetryDelayMs * 2 ** (attempt - 1);
+	}
+
+	/** Share a short rate-limit cooldown across every action using this client. */
+	private async acquireRequestSlotWithCooldown(): Promise<() => void> {
+		const initialWait = this.cooldownUntil - Date.now();
+		if (initialWait > 0) await this.sleep(initialWait);
+
+		let release = await this.acquireRequestSlot();
+		const queuedWait = this.cooldownUntil - Date.now();
+		if (queuedWait > 0) {
+			release();
+			await this.sleep(queuedWait);
+			release = await this.acquireRequestSlot();
+		}
+		return release;
+	}
+
+	private extendRateLimitCooldown(seconds: number | undefined): void {
+		if (seconds === undefined || seconds <= 0) return;
+		this.cooldownUntil = Math.max(this.cooldownUntil, Date.now() + seconds * 1000);
 	}
 
 	private async request(path: string, options: RequestOptions = {}): Promise<unknown> {
@@ -166,89 +240,119 @@ export class StatsApiClient {
 		let attempt = 0;
 
 		for (;;) {
+			const releaseSlot = await this.acquireRequestSlotWithCooldown();
 			const controller = new AbortController();
 			const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-			let response: Response;
+			let retryDelay: number | undefined;
+
 			try {
-				response = await this.fetchImpl(url, { method: "GET", headers, signal: controller.signal });
-			} catch (error) {
-				const timedOut = controller.signal.aborted;
-				if (attempt < this.maxRetries) {
-					attempt += 1;
-					await this.sleep(this.backoffMs(attempt));
-					continue;
+				const response = await this.fetchImpl(url, { method: "GET", headers, signal: controller.signal });
+				const rateLimit = parseRateLimitHeaders(response.headers);
+				this.lastRateLimit = rateLimit;
+				if (rateLimit.remaining === 0) {
+					this.extendRateLimitCooldown(rateLimit.reset ?? undefined);
 				}
-				throw new StatsApiError({
-					kind: timedOut ? "timeout" : "network",
-					message: timedOut
-						? `Stats.CC did not respond within ${this.timeoutMs}ms (${path}).`
-						: `Could not reach Stats.CC (${path}).`,
-					cause: error,
-				});
+
+				if (response.ok) return await this.readJson(response, path, controller.signal);
+
+				const error = await this.toError(response, path, controller.signal, rateLimit);
+				if (error.kind === "rate_limited") {
+					const retryAfter = error.retryAfterSeconds ?? rateLimit.reset ?? undefined;
+					if (error.code !== "quota_exceeded") this.extendRateLimitCooldown(retryAfter);
+					if (attempt < this.maxRetries && retryAfter !== undefined && retryAfter <= 2) {
+						attempt += 1;
+						retryDelay = 0;
+					} else {
+						throw error;
+					}
+				} else if (error.kind === "server" && attempt < this.maxRetries) {
+					attempt += 1;
+					retryDelay = this.backoffMs(attempt);
+				} else {
+					throw error;
+				}
+			} catch (error) {
+				if (controller.signal.aborted) {
+					if (attempt < this.maxRetries) {
+						attempt += 1;
+						retryDelay = this.backoffMs(attempt);
+					} else {
+						throw new StatsApiError({
+							kind: "timeout",
+							message: `Stats.CC did not complete the request within ${this.timeoutMs}ms (${path}).`,
+							cause: error,
+						});
+					}
+				} else if (error instanceof StatsApiError) {
+					throw error;
+				} else if (attempt < this.maxRetries) {
+					attempt += 1;
+					retryDelay = this.backoffMs(attempt);
+				} else {
+					throw new StatsApiError({
+						kind: "network",
+						message: `Could not reach Stats.CC (${path}).`,
+						cause: error,
+					});
+				}
 			} finally {
 				clearTimeout(timer);
+				releaseSlot();
 			}
 
-			this.lastRateLimit = parseRateLimitHeaders(response.headers);
-
-			if (response.ok) {
-				return await this.readJson(response, path);
-			}
-
-			const error = await this.toError(response, path);
-			if (error.kind === "rate_limited") {
-				this.lastRateLimit = { ...this.lastRateLimit, retryAfter: error.retryAfterSeconds ?? null };
-				// Only a short, explicitly announced wait is worth retrying; anything
-				// longer must not burn the remaining quota.
-				const retryAfter = error.retryAfterSeconds;
-				if (attempt < this.maxRetries && retryAfter !== undefined && retryAfter <= 2) {
-					attempt += 1;
-					await this.sleep(retryAfter * 1000);
-					continue;
-				}
-				throw error;
-			}
-			if (error.kind === "server" && attempt < this.maxRetries) {
-				attempt += 1;
-				await this.sleep(this.backoffMs(attempt));
-				continue;
-			}
-			throw error;
+			if (retryDelay !== undefined && retryDelay > 0) await this.sleep(retryDelay);
 		}
 	}
 
-	private async readJson(response: Response, path: string): Promise<unknown> {
+	private async readJson(response: Response, path: string, signal?: AbortSignal): Promise<unknown> {
 		try {
-			return (await response.json()) as unknown;
+			const payload = (await response.json()) as unknown;
+			if (signal?.aborted) throw new Error("Request timed out while reading the response body.");
+			return payload;
 		} catch (error) {
+			// Preserve aborts so the request-level timeout can classify and retry them.
+			if (signal?.aborted) throw error;
 			throw new StatsApiError({
 				kind: "invalid_response",
 				message: `Stats.CC returned invalid JSON (${path}).`,
 				status: response.status,
+				requestId: response.headers.get("x-request-id") ?? undefined,
 				cause: error,
 			});
 		}
 	}
 
-	private async toError(response: Response, path: string): Promise<StatsApiError> {
+	private async toError(
+		response: Response,
+		path: string,
+		signal: AbortSignal,
+		rateLimit: RateLimitInfo,
+	): Promise<StatsApiError> {
 		let code: string | undefined;
 		let message: string | undefined;
+		let requestId = response.headers.get("x-request-id") ?? undefined;
 		try {
 			const body = (await response.json()) as unknown;
+			if (signal?.aborted) throw new Error("Request timed out while reading the error body.");
 			if (typeof body === "object" && body !== null) {
 				const record = body as Record<string, unknown>;
 				if (typeof record.kind === "string") code = record.kind;
 				if (typeof record.message === "string") message = record.message;
+				if (typeof record.request_id === "string") requestId ??= record.request_id;
 			}
-		} catch {
-			// A non-JSON error body is not fatal; the status still classifies it.
+		} catch (error) {
+			// A non-JSON error body is not fatal, but a timed-out body read must
+			// propagate to the request-level timeout handler.
+			if (signal?.aborted) throw error;
 		}
 
 		const kind =
 			response.status === 401
 				? "unauthorized"
 				: response.status === 403
-					? "missing_scope"
+					? code === "missing_scope"
+						? "missing_scope"
+						: "forbidden"
 					: response.status === 429
 						? "rate_limited"
 						: response.status === 404
@@ -264,18 +368,20 @@ export class StatsApiClient {
 			status: response.status,
 			code,
 			message: `${message ?? `HTTP ${response.status}`} (${path})`,
-			rateLimit: this.lastRateLimit,
+			requestId,
+			rateLimit,
 		});
 
 		if (kind === "rate_limited") {
-			const retryAfter = this.lastRateLimit.retryAfter ?? this.lastRateLimit.reset ?? undefined;
+			const retryAfter = rateLimit.retryAfter ?? rateLimit.reset ?? undefined;
 			return new StatsApiError({
 				kind,
 				status: response.status,
 				code,
 				message: `${message ?? "Too many requests"} (${path})`,
 				retryAfterSeconds: retryAfter ?? undefined,
-				rateLimit: this.lastRateLimit,
+				requestId,
+				rateLimit,
 			});
 		}
 		return error;

@@ -55,7 +55,7 @@ they reuse the player you just selected.
 | Action                | What it does                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **R6 Statistic**      | Any of twelve metrics — including the current/peak rank badge or the season's current/peak RP — per key. Three display styles, seven periods and a playlist filter. |
-| **R6 Last Match**     | K/D/A, result, score, RP, map or mode from your latest match, with optional auto-cycling.                                                                           |
+| **R6 Last Match**     | K/D/A, result, score, RP, map, mode or match duration from your latest match, with optional auto-cycling.                                                           |
 | **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                                                                       |
 | **R6 Rank (Infobar)** | The Neo info bar: current rank artwork and RP, with custom colours, alignment and a second line.                                                                    |
 
@@ -87,8 +87,28 @@ Also included:
 npm install
 npm run link      # registers the plugin folder with Stream Deck (once)
 npm run watch     # builds on change and restarts the plugin in Stream Deck
-npm test          # 325 tests, no API key needed
+npm test          # unit tests, no API key needed
 ```
+
+For an opt-in check against the live Stats.CC API, run the following command.
+Anonymous requests are currently accepted; optionally set `STATS_CC_API_KEY` to an
+application key with the `profiles` and `matches` scopes if you have one. For a sandbox key, both
+sample profiles must also be listed in that application's test-profile allowlist:
+
+```bash
+STATS_CC_LIVE=1 npm run test:live
+```
+
+In PowerShell:
+
+```powershell
+$env:STATS_CC_LIVE = "1"
+npm run test:live
+```
+
+The live smoke tests cover the API configuration and the sample profiles
+Heenull.FLM and SkittIz. They are separate from the offline test suite and are
+not run by CI unless explicitly enabled.
 
 Every setting, calculation, rendering detail, known limitation and the release process live in
 **[docs/reference.md](docs/reference.md)**.

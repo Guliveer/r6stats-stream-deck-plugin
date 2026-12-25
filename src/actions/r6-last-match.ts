@@ -11,7 +11,7 @@ import streamDeck, {
 import type { JsonValue } from "@elgato/utils";
 
 import type { StatsApiClient } from "../api/client";
-import { isStatsApiError } from "../api/errors";
+import { apiErrorLogMessage, isStatsApiError } from "../api/errors";
 import { buildKeySvg, toImageDataUrl } from "../render/key-image";
 import { buildMatchKeyView } from "../render/match-view";
 import { KeyAnimator } from "../render/animation";
@@ -38,7 +38,7 @@ import type { MetricBounds } from "../statistics/extremes";
 import { MATCH_FIELD_METRICS, summarizeMatch, type MatchSummary } from "../statistics/last-match";
 import { buildMatchUrl } from "../statistics/profile-links";
 import type { StatisticsService } from "../statistics/service";
-import { createSharedService, sharedClient } from "../shared";
+import { clearSharedCacheTtl, createSharedService, setSharedCacheTtl, sharedClient } from "../shared";
 import { LAST_MATCH_UUID } from "./ids";
 import { parsePiRequest } from "./pi-messages";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
@@ -125,6 +125,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		runtime?.animator.cancel();
 		this.stopTimers(ev.action.id);
 		this.runtimes.delete(ev.action.id);
+		this.syncCacheTtl();
 	}
 
 	override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<LastMatchSettings>): Promise<void> {
@@ -224,8 +225,11 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		const intervals = [...this.runtimes.values()].map((runtime) =>
 			effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals),
 		);
-		const shortest = intervals.length > 0 ? Math.min(...intervals) : effectiveRefreshSeconds(0, this.globals);
-		this.service.setCacheTtlMs(shortest * 1000);
+		if (intervals.length === 0) {
+			clearSharedCacheTtl("last-match");
+			return;
+		}
+		setSharedCacheTtl("last-match", Math.min(...intervals) * 1000);
 	}
 
 	private stopTimers(id: string): void {
@@ -406,8 +410,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			return { ok: Boolean(match) };
 		} catch (error) {
 			if (generation !== runtime.generation) return { ok: false };
-			const message = isStatsApiError(error) ? error.message : "Unexpected error.";
-			streamDeck.logger.warn(`Last match refresh failed: ${message}`);
+			streamDeck.logger.warn(`Last match refresh failed: ${apiErrorLogMessage(error)}`);
 			await this.show(runtime, {
 				label: "LAST MATCH",
 				value: "ERROR",

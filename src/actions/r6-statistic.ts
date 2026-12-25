@@ -11,7 +11,7 @@ import streamDeck, {
 import type { JsonValue } from "@elgato/utils";
 
 import type { StatsApiClient } from "../api/client";
-import { isStatsApiError, type ApiErrorKind } from "../api/errors";
+import { apiErrorLogMessage, isStatsApiError, type ApiErrorKind } from "../api/errors";
 import { bundledIconDataUri } from "../render/bundled-icons";
 import { formatCount } from "../render/format";
 import { toImageDataUrl, buildKeySvg } from "../render/key-image";
@@ -51,7 +51,7 @@ import {
 	type RankBoard,
 } from "../statistics/ranks";
 import type { MetricResponse, StatisticsService } from "../statistics/service";
-import { createSharedService, sharedClient } from "../shared";
+import { clearSharedCacheTtl, createSharedService, setSharedCacheTtl, sharedClient } from "../shared";
 import { ACTION_UUID } from "./ids";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
 import { parsePiRequest } from "./pi-messages";
@@ -241,6 +241,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		if (runtime) this.resetRotation(runtime);
 		this.stopTimer(ev.action.id);
 		this.runtimes.delete(ev.action.id);
+		this.syncCacheTtl();
 	}
 
 	override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<KeySettings>): Promise<void> {
@@ -336,8 +337,11 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		const intervals = [...this.runtimes.values()].map((runtime) =>
 			effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals),
 		);
-		const shortest = intervals.length > 0 ? Math.min(...intervals) : effectiveRefreshSeconds(0, this.globals);
-		this.service.setCacheTtlMs(shortest * 1000);
+		if (intervals.length === 0) {
+			clearSharedCacheTtl("statistic");
+			return;
+		}
+		setSharedCacheTtl("statistic", Math.min(...intervals) * 1000);
 	}
 
 	private stopTimer(id: string): void {
@@ -734,6 +738,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 
 function toKeyError(error: unknown): KeyErrorInfo {
 	if (isStatsApiError(error)) {
+		streamDeck.logger.warn(`Statistic refresh failed: ${apiErrorLogMessage(error)}`);
 		const kind: ApiErrorKind = error.kind;
 		return error.retryAfterSeconds === undefined ? { kind } : { kind, retryAfterSeconds: error.retryAfterSeconds };
 	}

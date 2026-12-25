@@ -19,8 +19,8 @@ import { resolveRangeWindow, resolveWindow, type TimeWindow } from "./periods";
 
 /** Stats.CC documentation: refreshing reference data every 15 minutes is plenty. */
 export const CONFIG_TTL_MS = 15 * 60_000;
-/** Profiles change as matches are played; a few minutes of staleness is harmless. */
-export const PROFILE_TTL_MS = 5 * 60_000;
+/** Keep rank/profile data reasonably fresh even when a key refreshes slowly. */
+export const PROFILE_TTL_MS = 90_000;
 /** The matches endpoint returns at most 20 rows per request. */
 export const MATCHES_PAGE_SIZE = 20;
 /** 10 pages cover 200 matches, enough for the supported windows in practice. */
@@ -111,7 +111,16 @@ export class StatisticsService {
 
 	/** Cache lifetime for per-window data; mirrors the shortest refresh interval. */
 	setCacheTtlMs(ttlMs: number): void {
-		this.cacheTtlMs = Math.max(15_000, Math.min(3_600_000, Math.round(ttlMs)));
+		const nextTtlMs = Math.max(15_000, Math.min(3_600_000, Math.round(ttlMs)));
+		if (nextTtlMs === this.cacheTtlMs) return;
+		this.cacheTtlMs = nextTtlMs;
+
+		// Existing entries must obey the new cadence too. Prefix overrides also
+		// apply to requests that were already in flight when the policy changed.
+		for (const prefix of ["summary:", "matches:", "lastmatch:"]) {
+			this.cache.setTtlForPrefix(prefix, nextTtlMs);
+		}
+		this.cache.setTtlForPrefix("profile:", Math.min(PROFILE_TTL_MS, nextTtlMs));
 	}
 
 	getCacheTtlMs(): number {
@@ -139,7 +148,10 @@ export class StatisticsService {
 	async getProfile(profileId: string, options: { force?: boolean } = {}): Promise<FullProfileEntity> {
 		const key = `profile:${profileId}`;
 		if (options.force) this.cache.delete(key);
-		return this.cache.getOrLoad(key, PROFILE_TTL_MS, () => this.client.getProfile(profileId));
+		// Follow the shared refresh cadence, but never let profile/rank data remain
+		// stale longer than 90 seconds while active statistic keys refresh faster.
+		const ttlMs = Math.min(PROFILE_TTL_MS, this.cacheTtlMs);
+		return this.cache.getOrLoad(key, ttlMs, () => this.client.getProfile(profileId));
 	}
 
 	/**
@@ -239,7 +251,11 @@ export class StatisticsService {
 			}),
 			emptySummary(),
 		);
-		if (withStreak) merged.streak = await this.newestBoardStreak(profileId, slugs, summaries);
+		if (withStreak) {
+			const streak = await this.newestBoardStreak(profileId, slugs, summaries);
+			if (streak === undefined) delete merged.streak;
+			else merged.streak = streak;
+		}
 		return merged;
 	}
 
@@ -248,7 +264,7 @@ export class StatisticsService {
 		profileId: string,
 		slugs: readonly string[],
 		summaries: readonly ProfileSummaryEntity[],
-	): Promise<number> {
+	): Promise<number | undefined> {
 		const matches = await Promise.all(slugs.map((slug) => this.loadLastMatch(profileId, slug)));
 		let newest = Number.NEGATIVE_INFINITY;
 		let index = 0;
@@ -259,7 +275,7 @@ export class StatisticsService {
 				index = position;
 			}
 		});
-		return summaries[index]?.streak ?? 0;
+		return summaries[index]?.streak;
 	}
 
 	/** Match history of one or more boards, newest first and without duplicates. */
@@ -374,16 +390,29 @@ export class StatisticsService {
 		let complete = true;
 
 		for (let page = 0; page < this.maxMatchPages; page += 1) {
-			const batch = await this.client.getMatches({
-				profileId,
-				playlist: playlistSlug,
-				season: seasonSlug,
-				before,
-				limit: MATCHES_PAGE_SIZE,
-			});
+			let pageResult: { matches: ProfileMatchEntity[]; rawCount: number };
+			if (typeof this.client.getMatchesPage === "function") {
+				pageResult = await this.client.getMatchesPage({
+					profileId,
+					playlist: playlistSlug,
+					season: seasonSlug,
+					before,
+					limit: MATCHES_PAGE_SIZE,
+				});
+			} else {
+				const legacyMatches = await this.client.getMatches({
+					profileId,
+					playlist: playlistSlug,
+					season: seasonSlug,
+					before,
+					limit: MATCHES_PAGE_SIZE,
+				});
+				pageResult = { matches: legacyMatches, rawCount: legacyMatches.length };
+			}
+			const batch = pageResult.matches;
 			matches.push(...batch);
 
-			if (batch.length < MATCHES_PAGE_SIZE) break;
+			if (pageResult.rawCount < MATCHES_PAGE_SIZE) break;
 
 			const oldest = batch[batch.length - 1];
 			const oldestEnd = parseTimestamp(oldest?.ended_at) ?? parseTimestamp(oldest?.started_at);
@@ -397,7 +426,8 @@ export class StatisticsService {
 			if (page === this.maxMatchPages - 1) complete = false;
 		}
 
-		return { matches, complete };
+		const unique = [...new Map(matches.map((match) => [match.id, match])).values()];
+		return { matches: unique, complete };
 	}
 
 	/**
@@ -512,7 +542,6 @@ function emptySummary(): ProfileSummaryEntity {
 		kills: 0,
 		deaths: 0,
 		rank_points_delta: 0,
-		streak: 0,
 	};
 }
 
@@ -526,7 +555,7 @@ function toValidationResult(error: unknown): ValidationResult {
 		case "missing_scope":
 			return {
 				status: "missing-scope",
-				message: "Stats.CC denied access to this data (403). Try again later.",
+				message: describeApiError(error),
 			};
 		case "not_found":
 			return { status: "profile-not-found", message: "That profile does not exist on Stats.CC." };
@@ -547,5 +576,8 @@ function toValidationResult(error: unknown): ValidationResult {
 
 /** True when a failure means the key or scopes are unusable, not merely transient. */
 export function isConfigurationError(error: unknown): boolean {
-	return error instanceof StatsApiError && (error.kind === "unauthorized" || error.kind === "missing_scope");
+	return (
+		error instanceof StatsApiError &&
+		(error.kind === "unauthorized" || error.kind === "missing_scope" || error.kind === "forbidden")
+	);
 }

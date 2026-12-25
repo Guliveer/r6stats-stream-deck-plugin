@@ -67,9 +67,94 @@ describe("MemoryCache", () => {
 		expect(cache.size).toBe(2);
 	});
 
+	it("applies a shorter TTL to existing entries based on their original age", () => {
+		let now = 1_000;
+		const cache = new MemoryCache({ now: () => now });
+		cache.set("summary:player", "cached", 1_000);
+
+		now += 500;
+		cache.setTtlForPrefix("summary:", 100);
+
+		expect(cache.get("summary:player")).toBeUndefined();
+	});
+
+	it("applies a changed TTL policy to loads that are already in flight", async () => {
+		let now = 1_000;
+		const cache = new MemoryCache({ now: () => now });
+		let resolve!: (value: string) => void;
+		const load = cache.getOrLoad(
+			"summary:player",
+			5_000,
+			() =>
+				new Promise<string>((done) => {
+					resolve = done;
+				}),
+		);
+
+		cache.setTtlForPrefix("summary:", 50);
+		await Promise.resolve();
+		resolve("fresh");
+		await load;
+		now += 51;
+
+		expect(cache.get("summary:player")).toBeUndefined();
+	});
+
 	it("ignores non-positive TTLs", () => {
 		const cache = new MemoryCache();
 		cache.set("key", "value", 0);
 		expect(cache.get("key")).toBeUndefined();
+	});
+
+	it("does not cache a result from a load invalidated while it was pending", async () => {
+		const cache = new MemoryCache();
+		let resolveOld!: (value: string) => void;
+		const oldLoad = cache.getOrLoad(
+			"profile:player",
+			1_000,
+			() =>
+				new Promise<string>((resolve) => {
+					resolveOld = resolve;
+				}),
+		);
+
+		cache.invalidate("profile:");
+		await expect(cache.getOrLoad("profile:player", 1_000, async () => "fresh")).resolves.toBe("fresh");
+		resolveOld("stale");
+		await expect(oldLoad).resolves.toBe("stale");
+
+		expect(cache.get("profile:player")).toBe("fresh");
+	});
+
+	it("does not let an invalidated load remove a newer in-flight request", async () => {
+		const cache = new MemoryCache();
+		let resolveOld!: (value: string) => void;
+		let resolveNew!: (value: string) => void;
+		const oldLoad = cache.getOrLoad(
+			"summary:player",
+			1_000,
+			() =>
+				new Promise<string>((resolve) => {
+					resolveOld = resolve;
+				}),
+		);
+
+		cache.invalidate("summary:");
+		const newLoader = vi.fn(
+			() =>
+				new Promise<string>((resolve) => {
+					resolveNew = resolve;
+				}),
+		);
+		const newLoad = cache.getOrLoad("summary:player", 1_000, newLoader);
+		await Promise.resolve();
+		resolveOld("old");
+		await oldLoad;
+
+		const joinedLoad = cache.getOrLoad("summary:player", 1_000, newLoader);
+		expect(newLoader).toHaveBeenCalledTimes(1);
+		resolveNew("new");
+		await expect(Promise.all([newLoad, joinedLoad])).resolves.toEqual(["new", "new"]);
+		expect(cache.get("summary:player")).toBe("new");
 	});
 });

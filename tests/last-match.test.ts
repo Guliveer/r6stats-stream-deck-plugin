@@ -23,9 +23,23 @@ describe("summarizeMatch", () => {
 		expect(summary.values.rp).toBe("+87");
 		expect(summary.values.map).toBe("Club House");
 		expect(summary.values.mode).toBe("Ranked Bomb");
+		expect(summary.values.duration).toBe("20:00");
 		// Rounds won/lost is the same data as the score, so it is not a separate field.
 		expect("rounds" in summary.values).toBe(false);
 		expect(summary.caption).toBe("Club House · WIN");
+	});
+
+	it("formats match duration from the API timestamps", () => {
+		const match = makeMatch();
+		match.started_at = "2025-07-14T18:20:31Z";
+		match.ended_at = "2025-07-14T18:42:10Z";
+		expect(summarizeMatch(match, configFixture).values.duration).toBe("21:39");
+	});
+
+	it("shows a missing duration when API timestamps are invalid", () => {
+		const match = makeMatch();
+		match.started_at = "not-a-date";
+		expect(summarizeMatch(match, configFixture).values.duration).toBe("—");
 	});
 
 	it("uses the kill count for K/D without deaths", () => {

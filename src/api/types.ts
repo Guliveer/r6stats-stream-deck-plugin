@@ -1,6 +1,6 @@
 /**
- * Types for the Stats.CC Siege API (v3.32.0), derived from the published OpenAPI
- * document at https://api.stats.cc/siege/docs. Only the fields this plugin reads
+ * Types for the Stats.CC Siege API, derived from the published OpenAPI document
+ * at https://r6.stats.cc/docs. Only the fields this plugin reads
  * are modelled; every model keeps the API's snake_case property names.
  */
 
@@ -95,6 +95,7 @@ export interface ConfigEntity {
 	platform_families?: Record<string, PlatformFamilyEntity>;
 	ranks?: Record<string, RankEntity>;
 	playlists: Record<string, PlaylistEntity>;
+	profile_match_outcomes?: Record<string, { slug: string; display: string }>;
 	modes: Record<string, ModeEntity>;
 }
 
@@ -114,7 +115,7 @@ export interface ProfileSummaryEntity {
 	 */
 	rank_points_delta: number;
 	/** Run of wins (positive) or losses and abandons (negative) the window ends on. */
-	streak: number;
+	streak?: number;
 }
 
 /** `GET /v2/profiles/{profile_id}/matches` — one match with the profile's totals. */
@@ -252,6 +253,7 @@ export interface SearchProfileEntity {
 export interface ErrorEntity {
 	kind: string;
 	message: string;
+	request_id?: string;
 }
 
 export interface ValidationIssue {
@@ -272,4 +274,9 @@ export interface RateLimitInfo {
 	reset: number | null;
 	/** Seconds to wait before retrying, from a 429 response. */
 	retryAfter: number | null;
+	/** Application quota window disclosed by x-quota-* headers. */
+	quotaLimit: number | null;
+	quotaRemaining: number | null;
+	/** Unix timestamp (seconds) at which the application quota resets. */
+	quotaReset: number | null;
 }

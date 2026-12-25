@@ -202,16 +202,17 @@ the plugin falls back to the static `layouts/rank-*.json` files.
 Shows the most recent match of the selected playlist, straight from
 `GET /v2/profiles/{id}/matches?limit=1`:
 
-| Field                        | Value shown                                      |
-| ---------------------------- | ------------------------------------------------ |
-| **Result**                   | `WIN`, `LOSS`, `DRAW`, `ABANDON`                 |
-| **Score**                    | Round score, e.g. `4:2` (the only round field)   |
-| **K/D/A**                    | `8/5/2`                                          |
-| **K/D**                      | Two decimals (kill count without deaths)         |
-| **Kills / deaths / assists** | Counts                                           |
-| **HS**                       | Headshot count                                   |
-| **RP**                       | `+87` / `-23` / `—`, from the match's own ladder |
-| **Map / Mode**               | Display names                                    |
+| Field                        | Value shown                                               |
+| ---------------------------- | --------------------------------------------------------- |
+| **Result**                   | `WIN`, `LOSS`, `DRAW`, `ABANDON`                          |
+| **Score**                    | Round score, e.g. `4:2` (the only round field)            |
+| **K/D/A**                    | `8/5/2`                                                   |
+| **K/D**                      | Two decimals (kill count without deaths)                  |
+| **Kills / deaths / assists** | Counts                                                    |
+| **HS**                       | Headshot count                                            |
+| **RP**                       | `+87` / `-23` / `—`, from the match's own ladder          |
+| **Map / Mode**               | Display names                                             |
+| **Duration**                 | Elapsed time between `started_at` and `ended_at` (`m:ss`) |
 
 - **Playlist** selects which queue the match comes from: all playlists, Flex, Solo/Duo, Legend, any
   ranked, quick match or unranked. The key only shows a match from the selected board — a Flex key
@@ -348,7 +349,7 @@ Everything honours `prefers-reduced-motion` and no motion is required to read a 
 
 ## Stats.CC API notes
 
-- Base URL: `https://api.stats.cc/siege` (see [the API reference](https://api.stats.cc/siege/docs)).
+- Base URL: `https://api.stats.cc/siege` (see [the API reference](https://r6.stats.cc/docs)).
 - Requests are anonymous: the plugin has no API-key setting and sends no credential. Stats.CC serves
   these routes anonymously for the browser-extension ecosystem, with a shared quota.
   `GET /v2/config` is cached for 15 minutes.
@@ -364,11 +365,21 @@ Everything honours `prefers-reduced-motion` and no motion is required to read a 
   `position` and `rp`), not a ninth rank: a player's ladder rank stays Champion, and the division keeps
   its own `legend_season_records` entry (points, peak points, regional position) and `legend_session`
   points on each match.
+- Diagnostics: the `x-request-id` response header (or the error body's `request_id`) is retained on
+  API errors so a failing request can be identified when reporting an issue.
 - Rate limits: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `Retry-After` are read
-  from every response. A `429` is retried only when it asks for a wait of 2 seconds or less; otherwise
-  the key shows the wait and the next refresh is scheduled for it (capped at one hour). Network
-  failures, timeouts and `5xx` responses are retried once with a short backoff.
-- Match history is keyset paginated with `before` and 20 matches per page.
+  from every response. The application quota window is also captured from `x-quota-limit`,
+  `x-quota-remaining` and `x-quota-reset`. A `429` is retried only when it asks for a wait of 2 seconds
+  or less; otherwise the key shows the wait and the next refresh is scheduled for it (capped at one
+  hour). The shared client applies short rate-limit cooldowns to queued requests, so other keys do
+  not immediately repeat a request that just received `429 rate_limited`; quota-exhausted responses are
+  surfaced rather than blocking every key until a daily or monthly reset. Network failures, timeouts
+  (including response-body reads) and `5xx` responses are retried once with a short backoff. The shared
+  client limits concurrent HTTP requests to four.
+- Match history is keyset paginated with `before` and 20 matches per page. It continues until the
+  requested time window is covered or the 10-page safety cap is reached.
+- The in-memory cache deduplicates identical in-flight reads. Invalidating a profile prevents older
+  in-flight responses from repopulating the cache or clearing a newer request.
 
 ## Known limitations
 
@@ -443,13 +454,21 @@ the development build directly. Logs appear in `com.guliveer.r6stats.sdPlugin/lo
 npm test
 ```
 
-325 tests cover the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON, pagination,
-request deduplication), the cache, period resolution and DST handling, every metric calculation, match
-filtering/aggregation, rendering and formatting, settings normalisation, the statistics service and the
-action itself (per-key isolation, shared requests, no redundant repaints, no key leakage into logs).
+The offline suite covers the API client (auth, scopes, 429 handling, retries, timeouts, invalid JSON,
+pagination, request concurrency), cache invalidation races, period resolution and DST handling, metric
+calculations, match filtering/aggregation, rendering, settings normalisation, the statistics service and
+the Stream Deck actions. HTTP is mocked with fixtures derived from the Stats.CC OpenAPI document.
 
-Tests never need a real API key: HTTP is mocked with realistic fixtures derived from the Stats.CC
-OpenAPI document.
+An opt-in live smoke suite checks the current config and the sample profiles Heenull.FLM and SkittIz.
+Run it with `STATS_CC_LIVE=1`. Anonymous requests are currently accepted; optionally set
+`STATS_CC_API_KEY` to an application key with `profiles` and `matches` scopes if you have one. A
+sandbox key must also have both sample profiles listed in its test-profile allowlist:
+
+```bash
+STATS_CC_LIVE=1 npm run test:live
+```
+
+The live suite is not part of the default offline tests or CI.
 
 > **Toolchain note:** Vitest 4 is used with Vite 7 pinned in `devDependencies`. Newer Vite releases
 > ship a transform that does not accept the standard decorators the official Stream Deck SDK uses for
@@ -491,9 +510,10 @@ com.guliveer.r6stats.sdPlugin/   The plugin itself: manifest, images, layouts, U
 
 ### Architecture
 
-Every statistic key calls the shared `StatisticsService`, which resolves the period and playlist from
-`/v2/config` and reads `/summary` for the aggregates or `/matches` for headshots. Those reads go through
-the shared `MemoryCache` and `StatsApiClient` to `api.stats.cc`, and the answer is turned into a number by
+Every action calls the same `StatisticsService`, which resolves the period and playlist from
+`/v2/config` and reads `/summary` for the aggregates or `/matches` for match-based metrics. Those reads go
+through the shared `MemoryCache` and `StatsApiClient` to `api.stats.cc`; the cache TTL follows the
+shortest refresh interval across all active keys. The answer is turned into a number by
 `computeMetric()`, into a view model by `buildKeyView()` and into an image by `buildKeySvg()` before the
 action calls `setImage()`. The info bar action runs `getCurrentRank()` and `buildRankFeedback()`, then
 calls `setFeedbackLayout()` and `setFeedback()`.
