@@ -386,16 +386,17 @@ export class StatisticsService {
 		let complete = true;
 
 		for (let page = 0; page < this.maxMatchPages; page += 1) {
-			const batch = await this.client.getMatches({
+			const pageResult = await this.client.getMatchesPage({
 				profileId,
 				playlist: playlistSlug,
 				season: seasonSlug,
 				before,
 				limit: MATCHES_PAGE_SIZE,
 			});
+			const batch = pageResult.matches;
 			matches.push(...batch);
 
-			if (batch.length < MATCHES_PAGE_SIZE) break;
+			if (pageResult.rawCount < MATCHES_PAGE_SIZE) break;
 
 			const oldest = batch[batch.length - 1];
 			const oldestEnd = parseTimestamp(oldest?.ended_at) ?? parseTimestamp(oldest?.started_at);
@@ -409,7 +410,8 @@ export class StatisticsService {
 			if (page === this.maxMatchPages - 1) complete = false;
 		}
 
-		return { matches, complete };
+		const unique = [...new Map(matches.map((match) => [match.id, match])).values()];
+		return { matches: unique, complete };
 	}
 
 	/**
