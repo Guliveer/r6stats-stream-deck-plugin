@@ -17,6 +17,7 @@
 		["rp", "RP change"],
 		["map", "Map"],
 		["mode", "Mode"],
+		["duration", "Match duration"],
 	];
 
 	const ON_PRESS_VALUES = ["refresh", "step", "statscc", "tracker"];
