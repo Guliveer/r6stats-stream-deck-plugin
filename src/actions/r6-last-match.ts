@@ -11,7 +11,7 @@ import streamDeck, {
 import type { JsonValue } from "@elgato/utils";
 
 import type { StatsApiClient } from "../api/client";
-import { isStatsApiError } from "../api/errors";
+import { apiErrorLogMessage, isStatsApiError } from "../api/errors";
 import { buildKeySvg, toImageDataUrl } from "../render/key-image";
 import { buildMatchKeyView } from "../render/match-view";
 import { KeyAnimator } from "../render/animation";
@@ -411,7 +411,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		} catch (error) {
 			if (generation !== runtime.generation) return { ok: false };
 			const message = isStatsApiError(error) ? error.message : "Unexpected error.";
-			streamDeck.logger.warn(`Last match refresh failed: ${message}`);
+			streamDeck.logger.warn(`Last match refresh failed: ${apiErrorLogMessage(error)}`);
 			await this.show(runtime, {
 				label: "LAST MATCH",
 				value: "ERROR",
