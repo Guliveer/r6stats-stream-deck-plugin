@@ -55,7 +55,7 @@ they reuse the player you just selected.
 | Action                | What it does                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **R6 Statistic**      | Any of twelve metrics — including the current/peak rank badge or the season's current/peak RP — per key. Three display styles, seven periods and a playlist filter. |
-| **R6 Last Match**     | K/D/A, result, score, RP, map or mode from your latest match, with optional auto-cycling.                                                                           |
+| **R6 Last Match**     | K/D/A, result, score, RP, map, mode or match duration from your latest match, with optional auto-cycling.                                                                           |
 | **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                                                                       |
 | **R6 Rank (Infobar)** | The Neo info bar: current rank artwork and RP, with custom colours, alignment and a second line.                                                                    |
 
