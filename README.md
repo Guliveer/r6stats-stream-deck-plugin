@@ -99,6 +99,13 @@ sample profiles must also be listed in that application's test-profile allowlist
 STATS_CC_LIVE=1 npm run test:live
 ```
 
+In PowerShell:
+
+```powershell
+$env:STATS_CC_LIVE = "1"
+npm run test:live
+```
+
 The live smoke tests cover the API configuration and the sample profiles
 Heenull.FLM and SkittIz. They are separate from the offline test suite and are
 not run by CI unless explicitly enabled.
