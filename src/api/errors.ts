@@ -108,3 +108,9 @@ export function describeApiError(error: StatsApiError): string {
 			return "Unexpected Stats.CC error.";
 	}
 }
+
+/** Adds the server-side request ID to diagnostic logs without changing user-facing text. */
+export function apiErrorLogMessage(error: unknown): string {
+	if (!(error instanceof StatsApiError)) return error instanceof Error ? error.message : "Unexpected error.";
+	return error.requestId ? `${error.message} [request_id: ${error.requestId}]` : error.message;
+}
