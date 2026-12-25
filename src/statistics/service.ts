@@ -141,7 +141,11 @@ export class StatisticsService {
 		if (options.force) this.cache.delete(key);
 		// Follow the shared refresh cadence, but never let profile/rank data remain
 		// stale longer than 90 seconds while active statistic keys refresh faster.
-		return this.cache.getOrLoad(key, Math.min(PROFILE_TTL_MS, this.cacheTtlMs), () => this.client.getProfile(profileId));
+		return this.cache.getOrLoad(
+			key,
+			Math.min(PROFILE_TTL_MS, this.cacheTtlMs),
+			() => this.client.getProfile(profileId),
+		);
 	}
 
 	/**
