@@ -528,7 +528,7 @@ function toValidationResult(error: unknown): ValidationResult {
 		case "missing_scope":
 			return {
 				status: "missing-scope",
-				message: "Stats.CC denied access to this data (403). Try again later.",
+				message: describeApiError(error),
 			};
 		case "not_found":
 			return { status: "profile-not-found", message: "That profile does not exist on Stats.CC." };
