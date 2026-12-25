@@ -62,8 +62,13 @@ export class StatsApiClient {
 	private activeRequests = 0;
 	private readonly requestQueue: Array<() => void> = [];
 	private lastRateLimit: RateLimitInfo = {
-		limit: null, remaining: null, reset: null, retryAfter: null,
-		quotaLimit: null, quotaRemaining: null, quotaReset: null,
+		limit: null,
+		remaining: null,
+		reset: null,
+		retryAfter: null,
+		quotaLimit: null,
+		quotaRemaining: null,
+		quotaReset: null,
 	};
 
 	constructor(options: StatsApiClientOptions = {}) {
