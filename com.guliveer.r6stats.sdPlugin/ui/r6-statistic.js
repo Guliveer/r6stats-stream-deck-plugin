@@ -72,6 +72,14 @@
 	let searchRequestId = 0;
 	/** Last settings read from Stream Deck, used when writing the background colour. */
 	let currentSettings = {};
+	let settingsWriteQueue = Promise.resolve();
+	let globalSettingsWriteQueue = Promise.resolve();
+
+	function persistSettings(value) {
+		const snapshot = { ...value, ...(Array.isArray(value.metricOrder) ? { metricOrder: [...value.metricOrder] } : {}) };
+		settingsWriteQueue = settingsWriteQueue.catch(() => {}).then(() => client.setSettings(snapshot));
+		return settingsWriteQueue;
+	}
 	/** Statistic order currently painted in the inspector. */
 	let metricOrder = [...METRIC_IDS];
 
@@ -117,7 +125,7 @@
 		metricOrder = next;
 		currentSettings = Object.assign({}, currentSettings, { metricOrder: next });
 		renderMetricOrder();
-		void client.setSettings(currentSettings).catch(() => setStatus("Could not save the statistic order.", "error"));
+		void persistSettings(currentSettings).catch(() => setStatus("Could not save the statistic order.", "error"));
 	}
 
 	function applyMetricOrder(settings) {
@@ -151,9 +159,14 @@
 	}
 
 	async function writeGlobalSettings(patch) {
-		const current = await readGlobalSettings();
-		await client.setGlobalSettings(Object.assign({}, current, patch));
-		return Object.assign({}, current, patch);
+		const write = globalSettingsWriteQueue.catch(() => {}).then(async () => {
+			const current = await readGlobalSettings();
+			const next = Object.assign({}, current, patch);
+			await client.setGlobalSettings(next);
+			return next;
+		});
+		globalSettingsWriteQueue = write;
+		return write;
 	}
 
 	function renderPlatforms(platforms, selected) {
@@ -193,7 +206,7 @@
 	async function saveBackground(value) {
 		currentSettings = Object.assign({}, currentSettings, { backgroundColor: value });
 		try {
-			await client.setSettings(currentSettings);
+			await persistSettings(currentSettings);
 		} catch {
 			setStatus("Could not save the background colour.", "error");
 			return;
@@ -263,7 +276,7 @@
 			style = "label-value";
 			if (settings.displayStyle !== "label-value") {
 				currentSettings = Object.assign({}, settings, { displayStyle: "label-value" });
-				void client.setSettings(currentSettings).catch(() => setStatus("Could not save the display style.", "error"));
+				void persistSettings(currentSettings).catch(() => setStatus("Could not save the display style.", "error"));
 			}
 		}
 		elements.displayStyle.value = style;
@@ -469,7 +482,7 @@
 				void applyContext(payload);
 				break;
 			case "profiles":
-				renderProfiles(payload.results);
+				if (String(payload.requestId ?? "") === String(searchRequestId)) renderProfiles(payload.results);
 				break;
 			case "validation":
 				setStatus(payload.message || "Validation finished.", toneForValidation(payload.status));
@@ -479,7 +492,9 @@
 				}
 				break;
 			case "error":
-				setStatus(payload.message || "Something went wrong.", "error");
+				if (!payload.requestId || String(payload.requestId) === String(searchRequestId)) {
+					setStatus(payload.message || "Something went wrong.", "error");
+				}
 				break;
 			default:
 				break;
