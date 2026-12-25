@@ -150,6 +150,17 @@ export class StatsApiClient {
 		before?: string;
 		limit?: number;
 	}): Promise<ProfileMatchEntity[]> {
+		return (await this.getMatchesPage(params)).matches;
+	}
+
+	/** Returns parsed rows together with the unfiltered page size for safe pagination. */
+	async getMatchesPage(params: {
+		profileId: string;
+		playlist?: string;
+		season?: string;
+		before?: string;
+		limit?: number;
+	}): Promise<{ matches: ProfileMatchEntity[]; rawCount: number }> {
 		const payload = await this.request(`/v2/profiles/${encodeURIComponent(params.profileId)}/matches`, {
 			query: {
 				playlist: params.playlist,
@@ -158,7 +169,10 @@ export class StatsApiClient {
 				limit: params.limit ?? 20,
 			},
 		});
-		return parseMatches(payload);
+		if (!Array.isArray(payload)) {
+			return { matches: parseMatches(payload), rawCount: 0 };
+		}
+		return { matches: parseMatches(payload), rawCount: payload.length };
 	}
 
 	private buildUrl(path: string, query?: Record<string, QueryValue>): string {
