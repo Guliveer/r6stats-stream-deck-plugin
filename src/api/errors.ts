@@ -23,6 +23,7 @@ export interface ApiErrorOptions {
 	/** Machine-readable `kind` returned by the API body, when present. */
 	code?: string;
 	retryAfterSeconds?: number;
+	requestId?: string;
 	rateLimit?: RateLimitInfo;
 	cause?: unknown;
 }
@@ -37,6 +38,7 @@ export class StatsApiError extends Error {
 	readonly status?: number;
 	readonly code?: string;
 	readonly retryAfterSeconds?: number;
+	readonly requestId?: string;
 	readonly rateLimit?: RateLimitInfo;
 
 	constructor(options: ApiErrorOptions) {
@@ -46,6 +48,7 @@ export class StatsApiError extends Error {
 		if (options.status !== undefined) this.status = options.status;
 		if (options.code !== undefined) this.code = options.code;
 		if (options.retryAfterSeconds !== undefined) this.retryAfterSeconds = options.retryAfterSeconds;
+		if (options.requestId !== undefined) this.requestId = options.requestId;
 		if (options.rateLimit !== undefined) this.rateLimit = options.rateLimit;
 	}
 
