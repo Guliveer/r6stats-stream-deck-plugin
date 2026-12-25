@@ -94,6 +94,23 @@ describe("StatsApiClient", () => {
 		expect(error.status).toBe(403);
 	});
 
+	it("retains the request identifier from Stats.CC error responses", async () => {
+		const { client } = makeClient([
+			jsonResponse({
+				status: 403,
+				headers: { "x-request-id": "req_abc123" },
+				body: {
+					kind: "missing_scope",
+					message: "API key lacks the scope this route needs",
+					request_id: "req_body_456",
+				},
+			}),
+		]);
+
+		const error = (await client.getMatches({ profileId: "id" }).catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.requestId).toBe("req_abc123");
+	});
+
 	it("preserves profile restrictions from the API error kind", async () => {
 		const { client } = makeClient([
 			jsonResponse({
