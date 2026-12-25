@@ -11,12 +11,15 @@ export interface CacheEntryOptions {
 
 interface Entry<T> {
 	value: T;
+	createdAt: number;
 	expiresAt: number;
+	ttlMs: number;
 }
 
 export class MemoryCache {
 	private readonly entries = new Map<string, Entry<unknown>>();
 	private readonly inFlight = new Map<string, Promise<unknown>>();
+	private readonly ttlOverrides = new Map<string, number>();
 	private readonly now: () => number;
 	private readonly maxEntries: number;
 
@@ -40,9 +43,11 @@ export class MemoryCache {
 	}
 
 	set<T>(key: string, value: T, ttlMs: number): void {
-		if (ttlMs <= 0) return;
+		const effectiveTtlMs = this.resolveTtl(key, ttlMs);
+		if (effectiveTtlMs <= 0) return;
+		const createdAt = this.now();
 		this.entries.delete(key);
-		this.entries.set(key, { value, expiresAt: this.now() + ttlMs });
+		this.entries.set(key, { value, createdAt, expiresAt: createdAt + effectiveTtlMs, ttlMs: effectiveTtlMs });
 		while (this.entries.size > this.maxEntries) {
 			const oldest = this.entries.keys().next();
 			if (oldest.done) break;
@@ -77,6 +82,29 @@ export class MemoryCache {
 
 		this.inFlight.set(key, promise);
 		return promise;
+	}
+
+	/** Updates the TTL policy for matching keys, including entries and loads that settle later. */
+	setTtlForPrefix(prefix: string, ttlMs: number): void {
+		this.ttlOverrides.set(prefix, ttlMs);
+		for (const [key, entry] of this.entries) {
+			if (!key.startsWith(prefix)) continue;
+			entry.ttlMs = ttlMs;
+			entry.expiresAt = entry.createdAt + ttlMs;
+			if (entry.expiresAt <= this.now()) this.entries.delete(key);
+		}
+	}
+
+	private resolveTtl(key: string, fallback: number): number {
+		let selectedPrefix = "";
+		let selectedTtl = fallback;
+		for (const [prefix, ttlMs] of this.ttlOverrides) {
+			if (key.startsWith(prefix) && prefix.length > selectedPrefix.length) {
+				selectedPrefix = prefix;
+				selectedTtl = ttlMs;
+			}
+		}
+		return selectedTtl;
 	}
 
 	/** Removes a single key, including any in-flight entry, so the next read reloads. */
