@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { StatsApiClient } from "../src/api/client";
-import { StatsApiError } from "../src/api/errors";
+import { describeApiError, StatsApiError } from "../src/api/errors";
 import { parseRateLimitHeaders } from "../src/api/response-validation";
 import { configFixture, matchesFixture, profileFixture, searchFixture, summaryFixture } from "./fixtures/stats-cc";
 import { createFetchMock, jsonResponse, queryOf } from "./helpers/http";
@@ -126,6 +126,7 @@ describe("StatsApiClient", () => {
 		expect(error.kind).toBe("missing_scope");
 		expect(error.code).toBe("profile_not_allowed");
 		expect(error.message).toContain("not one of the application's test profiles");
+		expect(describeApiError(error)).toContain("allowed test profiles");
 	});
 
 	it("reports unknown_profile from a 404 response", async () => {
