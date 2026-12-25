@@ -72,15 +72,17 @@ describe("MemoryCache", () => {
 		cache.set("key", "value", 0);
 		expect(cache.get("key")).toBeUndefined();
 	});
+
 	it("does not cache a result from a load invalidated while it was pending", async () => {
 		const cache = new MemoryCache();
 		let resolveOld!: (value: string) => void;
 		const oldLoad = cache.getOrLoad(
 			"profile:player",
 			1_000,
-			() => new Promise<string>((resolve) => {
-				resolveOld = resolve;
-			}),
+			() =>
+				new Promise<string>((resolve) => {
+					resolveOld = resolve;
+				}),
 		);
 
 		cache.invalidate("profile:");
@@ -98,16 +100,18 @@ describe("MemoryCache", () => {
 		const oldLoad = cache.getOrLoad(
 			"summary:player",
 			1_000,
-			() => new Promise<string>((resolve) => {
-				resolveOld = resolve;
-			}),
+			() =>
+				new Promise<string>((resolve) => {
+					resolveOld = resolve;
+				}),
 		);
 
 		cache.invalidate("summary:");
 		const newLoader = vi.fn(
-			() => new Promise<string>((resolve) => {
-				resolveNew = resolve;
-			}),
+			() =>
+				new Promise<string>((resolve) => {
+					resolveNew = resolve;
+				}),
 		);
 		const newLoad = cache.getOrLoad("summary:player", 1_000, newLoader);
 		await Promise.resolve();
