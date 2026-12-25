@@ -162,12 +162,14 @@
 	}
 
 	async function writeGlobalSettings(patch) {
-		const write = globalSettingsWriteQueue.catch(() => {}).then(async () => {
-			const current = await readGlobalSettings();
-			const next = Object.assign({}, current, patch);
-			await client.setGlobalSettings(next);
-			return next;
-		});
+		const write = globalSettingsWriteQueue
+			.catch(() => {})
+			.then(async () => {
+				const current = await readGlobalSettings();
+				const next = Object.assign({}, current, patch);
+				await client.setGlobalSettings(next);
+				return next;
+			});
 		globalSettingsWriteQueue = write;
 		return write;
 	}
