@@ -18,7 +18,7 @@
 		"typecheck": "tsc --noEmit",
 		"lint": "eslint .",
 		"format": "prettier --write .",
-		"format:check": "prettier --write com.guliveer.r6stats.sdPlugin/ui/r6-statistic.js && git diff -- com.guliveer.r6stats.sdPlugin/ui/r6-statistic.js && prettier --check .",
+		"format:check": "prettier --check .",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:live": "vitest run tests/live-api.test.ts"
