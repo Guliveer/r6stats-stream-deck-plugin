@@ -371,8 +371,11 @@ Everything honours `prefers-reduced-motion` and no motion is required to read a 
   from every response. The application quota window is also captured from `x-quota-limit`,
   `x-quota-remaining` and `x-quota-reset`. A `429` is retried only when it asks for a wait of 2 seconds
   or less; otherwise the key shows the wait and the next refresh is scheduled for it (capped at one
-  hour). Network failures, timeouts (including response-body reads) and `5xx` responses are retried
-  once with a short backoff. The shared client limits concurrent HTTP requests to four.
+  hour). The shared client applies short rate-limit cooldowns to queued requests, so other keys do
+  not immediately repeat a request that just received `429 rate_limited`; quota-exhausted responses are
+  surfaced rather than blocking every key until a daily or monthly reset. Network failures, timeouts
+  (including response-body reads) and `5xx` responses are retried once with a short backoff. The shared
+  client limits concurrent HTTP requests to four.
 - Match history is keyset paginated with `before` and 20 matches per page. It continues until the
   requested time window is covered or the 10-page safety cap is reached.
 - The in-memory cache deduplicates identical in-flight reads. Invalidating a profile prevents older
