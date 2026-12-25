@@ -66,13 +66,31 @@ export function describeApiError(error: StatsApiError): string {
 		case "unauthorized":
 			return "Stats.CC refused the request.";
 		case "missing_scope":
-			return "Stats.CC denied access to this data.";
+			switch (error.code) {
+				case "profile_not_allowed":
+					return "This Stats.CC application is not allowed to read the selected profile.";
+				case "application_revoked":
+					return "Stats.CC has revoked access for this application.";
+				case "ip_not_allowed":
+				case "origin_not_allowed":
+					return "Stats.CC rejected this request from the current network or origin.";
+				default:
+					return "Stats.CC denied access to this data. Check the application's scopes.";
+			}
 		case "rate_limited": {
+			if (error.code === "quota_exceeded") {
+				const wait = error.retryAfterSeconds;
+				return wait && wait > 0
+					? `Stats.CC application quota exhausted. Try again in ${wait}s.`
+					: "Stats.CC application quota exhausted. Try again after its quota resets.";
+			}
 			const wait = error.retryAfterSeconds;
 			return wait && wait > 0 ? `Stats.CC rate limit reached, retrying in ${wait}s.` : "Stats.CC rate limit reached.";
 		}
 		case "not_found":
-			return error.code === "unknown_profile" ? "Profile not found on Stats.CC." : "Stats.CC could not find that data.";
+			if (error.code === "unknown_profile") return "Profile not found on Stats.CC.";
+			if (error.code === "unknown_playlist") return "That playlist is not available on Stats.CC.";
+			return "Stats.CC could not find that data.";
 		case "validation":
 			return "Stats.CC rejected the request parameters.";
 		case "server":
