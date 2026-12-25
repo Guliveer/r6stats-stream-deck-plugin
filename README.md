@@ -92,7 +92,8 @@ npm test          # unit tests, no API key needed
 
 For an opt-in check against the live Stats.CC API, run the following command.
 Anonymous requests are currently accepted; optionally set `STATS_CC_API_KEY` to an
-application key with the `profiles` and `matches` scopes if you have one:
+application key with the `profiles` and `matches` scopes if you have one. For a sandbox key, both
+sample profiles must also be listed in that application's test-profile allowlist:
 
 ```bash
 STATS_CC_LIVE=1 npm run test:live
