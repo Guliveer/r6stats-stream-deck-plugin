@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { StatsApiClient } from "../src/api/client";
 import { StatsApiError } from "../src/api/errors";
+import { parseRateLimitHeaders } from "../src/api/response-validation";
 import { configFixture, matchesFixture, profileFixture, searchFixture, summaryFixture } from "./fixtures/stats-cc";
 import { createFetchMock, jsonResponse, queryOf } from "./helpers/http";
 
@@ -184,6 +185,81 @@ describe("StatsApiClient", () => {
 
 		expect(error.kind).toBe("timeout");
 		expect(fetchImpl).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the timeout active while the response body is being read", async () => {
+		const response = {
+			ok: true,
+			status: 200,
+			headers: new Headers({ "content-type": "application/json" }),
+			json: vi.fn(() => new Promise<unknown>(() => undefined)),
+		} as unknown as Response;
+		const fetchImpl = vi.fn(async () => response);
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			timeoutMs: 10,
+			maxRetries: 0,
+		});
+
+		const error = (await client.getConfig().catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.kind).toBe("timeout");
+		expect(response.json).toHaveBeenCalledTimes(1);
+	});
+
+	it("limits concurrent requests across endpoints on the same client", async () => {
+		let active = 0;
+		let peak = 0;
+		const fetchImpl = vi.fn(async () => {
+			active += 1;
+			peak = Math.max(peak, active);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			active -= 1;
+			return jsonResponse({ body: configFixture });
+		});
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			maxConcurrentRequests: 2,
+			maxRetries: 0,
+		});
+
+		await Promise.all(Array.from({ length: 5 }, () => client.getConfig()));
+		expect(peak).toBe(2);
+	});
+
+	it("sends an explicitly configured API key without exposing it in URLs", async () => {
+		const mock = createFetchMock([jsonResponse({ body: summaryFixture })]);
+		const client = new StatsApiClient({ fetchImpl: mock.fetchImpl, apiKey: "scc_sk_test-only" });
+
+		await client.getSummary({
+			profileId: "id",
+			startDate: "2025-07-14T00:00:00Z",
+			endDate: "2025-07-15T00:00:00Z",
+		});
+
+		expect(mock.requests[0]?.headers["x-api-key"]).toBe("scc_sk_test-only");
+		expect(mock.requests[0]?.url).not.toContain("scc_sk_test-only");
+	});
+
+	it("parses the application's quota window separately from the rate-limit bucket", () => {
+		const info = parseRateLimitHeaders(new Headers({
+			"RateLimit-Limit": "60",
+			"RateLimit-Remaining": "42",
+			"RateLimit-Reset": "15",
+			"Retry-After": "30",
+			"x-quota-limit": "1000",
+			"x-quota-remaining": "250",
+			"x-quota-reset": "1790000000",
+		}));
+
+		expect(info).toEqual({
+			limit: 60,
+			remaining: 42,
+			reset: 15,
+			retryAfter: 30,
+			quotaLimit: 1000,
+			quotaRemaining: 250,
+			quotaReset: 1_790_000_000,
+		});
 	});
 
 	it("rejects invalid JSON as an invalid response", async () => {
