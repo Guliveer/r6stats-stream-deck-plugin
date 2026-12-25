@@ -251,7 +251,11 @@ export class StatisticsService {
 			}),
 			emptySummary(),
 		);
-		if (withStreak) merged.streak = await this.newestBoardStreak(profileId, slugs, summaries);
+		if (withStreak) {
+			const streak = await this.newestBoardStreak(profileId, slugs, summaries);
+			if (streak === undefined) delete merged.streak;
+			else merged.streak = streak;
+		}
 		return merged;
 	}
 
@@ -260,7 +264,7 @@ export class StatisticsService {
 		profileId: string,
 		slugs: readonly string[],
 		summaries: readonly ProfileSummaryEntity[],
-	): Promise<number> {
+	): Promise<number | undefined> {
 		const matches = await Promise.all(slugs.map((slug) => this.loadLastMatch(profileId, slug)));
 		let newest = Number.NEGATIVE_INFINITY;
 		let index = 0;
@@ -271,7 +275,7 @@ export class StatisticsService {
 				index = position;
 			}
 		});
-		return summaries[index]?.streak ?? 0;
+		return summaries[index]?.streak;
 	}
 
 	/** Match history of one or more boards, newest first and without duplicates. */
@@ -526,7 +530,6 @@ function emptySummary(): ProfileSummaryEntity {
 		kills: 0,
 		deaths: 0,
 		rank_points_delta: 0,
-		streak: 0,
 	};
 }
 
