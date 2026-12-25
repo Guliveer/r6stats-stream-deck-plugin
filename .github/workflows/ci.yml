@@ -32,6 +32,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Debug Markdown formatting
+        run: npx prettier README.md docs/reference.md
+
       - name: Check formatting
         run: npm run format:check
 
