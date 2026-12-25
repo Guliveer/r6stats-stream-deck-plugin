@@ -35,11 +35,6 @@ function requireNumber(record: Record<string, unknown>, key: string, path: strin
 	return value;
 }
 
-function optionalNumber(record: Record<string, unknown>, key: string): number | undefined {
-	const value = record[key];
-	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
 function requireArray(value: unknown, path: string): unknown[] {
 	if (!Array.isArray(value)) invalid(`${path} must be an array`);
 	return value;
