@@ -71,9 +71,7 @@ export function describeApiError(error: StatsApiError): string {
 		case "missing_scope":
 			switch (error.code) {
 				case "profile_not_allowed":
-					return (
-						"This profile is not in the application's allowed test profiles. Add it in Stats.CC settings or use an application with production access."
-					);
+					return "This profile is not in the application's allowed test profiles. Add it in Stats.CC settings or use an application with production access.";
 				case "application_revoked":
 					return "Stats.CC has revoked access for this application.";
 				case "ip_not_allowed":
