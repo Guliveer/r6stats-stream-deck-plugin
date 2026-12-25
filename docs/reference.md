@@ -455,11 +455,11 @@ calculations, match filtering/aggregation, rendering, settings normalisation, th
 the Stream Deck actions. HTTP is mocked with fixtures derived from the Stats.CC OpenAPI document.
 
 An opt-in live smoke suite checks the current config and the sample profiles Heenull.FLM and SkittIz.
-Run it with `STATS_CC_API_KEY` set to an application key that has both `profiles` and `matches`
-scopes and is allowed to read those profiles:
+Run it with `STATS_CC_LIVE=1`. Anonymous requests are currently accepted; optionally set
+`STATS_CC_API_KEY` to an application key with `profiles` and `matches` scopes if you have one:
 
 ```bash
-npm run test:live
+STATS_CC_LIVE=1 npm run test:live
 ```
 
 The live suite is not part of the default offline tests or CI.
