@@ -202,16 +202,16 @@ the plugin falls back to the static `layouts/rank-*.json` files.
 Shows the most recent match of the selected playlist, straight from
 `GET /v2/profiles/{id}/matches?limit=1`:
 
-| Field                        | Value shown                                      |
-| ---------------------------- | ------------------------------------------------ |
-| **Result**                   | `WIN`, `LOSS`, `DRAW`, `ABANDON`                 |
-| **Score**                    | Round score, e.g. `4:2` (the only round field)   |
-| **K/D/A**                    | `8/5/2`                                          |
-| **K/D**                      | Two decimals (kill count without deaths)         |
-| **Kills / deaths / assists** | Counts                                           |
-| **HS**                       | Headshot count                                   |
-| **RP**                       | `+87` / `-23` / `—`, from the match's own ladder |
-| **Map / Mode**               | Display names                                    |
+| Field                        | Value shown                                               |
+| ---------------------------- | --------------------------------------------------------- |
+| **Result**                   | `WIN`, `LOSS`, `DRAW`, `ABANDON`                          |
+| **Score**                    | Round score, e.g. `4:2` (the only round field)            |
+| **K/D/A**                    | `8/5/2`                                                   |
+| **K/D**                      | Two decimals (kill count without deaths)                  |
+| **Kills / deaths / assists** | Counts                                                    |
+| **HS**                       | Headshot count                                            |
+| **RP**                       | `+87` / `-23` / `—`, from the match's own ladder          |
+| **Map / Mode**               | Display names                                             |
 | **Duration**                 | Elapsed time between `started_at` and `ended_at` (`m:ss`) |
 
 - **Playlist** selects which queue the match comes from: all playlists, Flex, Solo/Duo, Legend, any
