@@ -124,5 +124,4 @@ describe("MemoryCache", () => {
 		await expect(Promise.all([newLoad, joinedLoad])).resolves.toEqual(["new", "new"]);
 		expect(cache.get("summary:player")).toBe("new");
 	});
-
 });
