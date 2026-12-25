@@ -235,7 +235,7 @@ export class StatsApiClient {
 					} else {
 						throw new StatsApiError({
 							kind: "timeout",
-							message: \`Stats.CC did not complete the request within \${this.timeoutMs}ms (\${path}).\`,
+							message: `Stats.CC did not complete the request within ${this.timeoutMs}ms (${path}).`,
 							cause: error,
 						});
 					}
@@ -247,7 +247,7 @@ export class StatsApiClient {
 				} else {
 					throw new StatsApiError({
 						kind: "network",
-						message: \`Could not reach Stats.CC (\${path}).\`,
+						message: `Could not reach Stats.CC (${path}).`,
 						cause: error,
 					});
 				}
@@ -268,7 +268,7 @@ export class StatsApiClient {
 			if (signal?.aborted) throw error;
 			throw new StatsApiError({
 				kind: "invalid_response",
-				message: \`Stats.CC returned invalid JSON (\${path}).\`,
+				message: `Stats.CC returned invalid JSON (${path}).`,
 				status: response.status,
 				cause: error,
 			});
