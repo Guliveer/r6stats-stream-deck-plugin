@@ -349,7 +349,7 @@ Everything honours `prefers-reduced-motion` and no motion is required to read a 
 
 ## Stats.CC API notes
 
-- Base URL: `https://api.stats.cc/siege` (see [the API reference](https://api.stats.cc/siege/docs)).
+- Base URL: `https://api.stats.cc/siege` (see [the API reference](https://r6.stats.cc/docs)).
 - Requests are anonymous: the plugin has no API-key setting and sends no credential. Stats.CC serves
   these routes anonymously for the browser-extension ecosystem, with a shared quota.
   `GET /v2/config` is cached for 15 minutes.
