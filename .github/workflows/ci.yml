@@ -32,9 +32,6 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Debug API error formatting
-        run: npx prettier src/api/errors.ts
-
       - name: Check formatting
         run: npm run format:check
 
