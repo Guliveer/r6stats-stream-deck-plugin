@@ -76,10 +76,7 @@
 	let globalSettingsWriteQueue = Promise.resolve();
 
 	function persistSettings(value) {
-		const snapshot = {
-			...value,
-			...(Array.isArray(value.metricOrder) ? { metricOrder: [...value.metricOrder] } : {}),
-		};
+		const snapshot = { ...value, ...(Array.isArray(value.metricOrder) ? { metricOrder: [...value.metricOrder] } : {}) };
 		settingsWriteQueue = settingsWriteQueue.catch(() => {}).then(() => client.setSettings(snapshot));
 		return settingsWriteQueue;
 	}
@@ -478,9 +475,7 @@
 				void applyContext(payload);
 				break;
 			case "profiles":
-				if (String(payload.requestId ?? "") === String(searchRequestId)) {
-					renderProfiles(payload.results);
-				}
+				if (String(payload.requestId ?? "") === String(searchRequestId)) renderProfiles(payload.results);
 				break;
 			case "validation":
 				setStatus(payload.message || "Validation finished.", toneForValidation(payload.status));
