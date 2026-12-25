@@ -270,6 +270,51 @@ describe("StatsApiClient", () => {
 		expect(peak).toBe(2);
 	});
 
+	it("keeps rate-limit metadata isolated across concurrent error responses", async () => {
+		let calls = 0;
+		const delayedResponse = {
+			ok: false,
+			status: 429,
+			headers: new Headers({
+				"Retry-After": "1",
+				"RateLimit-Limit": "10",
+				"RateLimit-Remaining": "0",
+				"RateLimit-Reset": "1",
+			}),
+			json: vi.fn(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				return { kind: "rate_limited", message: "Too many requests" };
+			}),
+		} as unknown as Response;
+		const fetchImpl = vi.fn(async () => {
+			calls += 1;
+			if (calls === 1) return delayedResponse;
+			return jsonResponse({
+				status: 429,
+				headers: {
+					"Retry-After": "10",
+					"RateLimit-Limit": "10",
+					"RateLimit-Remaining": "0",
+					"RateLimit-Reset": "10",
+				},
+				body: { kind: "rate_limited", message: "Too many requests" },
+			});
+		});
+		const client = new StatsApiClient({
+			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
+			maxConcurrentRequests: 2,
+			maxRetries: 0,
+		});
+
+		const [first, second] = await Promise.all([
+			client.getConfig().catch((error: unknown) => error as StatsApiError),
+			client.getConfig().catch((error: unknown) => error as StatsApiError),
+		]);
+
+		expect(first.retryAfterSeconds).toBe(1);
+		expect(second.retryAfterSeconds).toBe(10);
+	});
+
 	it("holds other requests during a shared rate-limit cooldown", async () => {
 		let calls = 0;
 		const fetchImpl = vi.fn(async () => {
