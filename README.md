@@ -90,17 +90,17 @@ npm run watch     # builds on change and restarts the plugin in Stream Deck
 npm test          # unit tests, no API key needed
 ```
 
-For an opt-in check against the live Stats.CC API, set `STATS_CC_API_KEY` to an
-application key with the `profiles` and `matches` scopes and access to the sample
-profiles, then run:
+For an opt-in check against the live Stats.CC API, run the following command.
+Anonymous requests are currently accepted; optionally set `STATS_CC_API_KEY` to an
+application key with the `profiles` and `matches` scopes if you have one:
 
 ```bash
-npm run test:live
+STATS_CC_LIVE=1 npm run test:live
 ```
 
 The live smoke tests cover the API configuration and the sample profiles
 Heenull.FLM and SkittIz. They are separate from the offline test suite and are
-not run by CI unless explicitly configured.
+not run by CI unless explicitly enabled.
 
 Every setting, calculation, rendering detail, known limitation and the release process live in
 **[docs/reference.md](docs/reference.md)**.
