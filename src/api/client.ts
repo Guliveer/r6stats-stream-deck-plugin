@@ -61,6 +61,7 @@ export class StatsApiClient {
 	private readonly maxConcurrentRequests: number;
 	private activeRequests = 0;
 	private readonly requestQueue: Array<() => void> = [];
+	private cooldownUntil = 0;
 	private lastRateLimit: RateLimitInfo = {
 		limit: null,
 		remaining: null,
@@ -199,13 +200,33 @@ export class StatsApiClient {
 		return this.baseRetryDelayMs * 2 ** (attempt - 1);
 	}
 
+	/** Share a short rate-limit cooldown across every action using this client. */
+	private async acquireRequestSlotWithCooldown(): Promise<() => void> {
+		const initialWait = this.cooldownUntil - Date.now();
+		if (initialWait > 0) await this.sleep(initialWait);
+
+		let release = await this.acquireRequestSlot();
+		const queuedWait = this.cooldownUntil - Date.now();
+		if (queuedWait > 0) {
+			release();
+			await this.sleep(queuedWait);
+			release = await this.acquireRequestSlot();
+		}
+		return release;
+	}
+
+	private extendRateLimitCooldown(seconds: number | undefined): void {
+		if (seconds === undefined || seconds <= 0) return;
+		this.cooldownUntil = Math.max(this.cooldownUntil, Date.now() + seconds * 1000);
+	}
+
 	private async request(path: string, options: RequestOptions = {}): Promise<unknown> {
 		const headers = this.buildHeaders();
 		const url = this.buildUrl(path, options.query);
 		let attempt = 0;
 
 		for (;;) {
-			const releaseSlot = await this.acquireRequestSlot();
+			const releaseSlot = await this.acquireRequestSlotWithCooldown();
 			const controller = new AbortController();
 			const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 			let retryDelay: number | undefined;
@@ -213,16 +234,20 @@ export class StatsApiClient {
 			try {
 				const response = await this.fetchImpl(url, { method: "GET", headers, signal: controller.signal });
 				this.lastRateLimit = parseRateLimitHeaders(response.headers);
+				if (this.lastRateLimit.remaining === 0) {
+					this.extendRateLimitCooldown(this.lastRateLimit.reset ?? undefined);
+				}
 
 				if (response.ok) return await this.readJson(response, path, controller.signal);
 
 				const error = await this.toError(response, path, controller.signal);
 				if (error.kind === "rate_limited") {
 					this.lastRateLimit = { ...this.lastRateLimit, retryAfter: error.retryAfterSeconds ?? null };
-					const retryAfter = error.retryAfterSeconds;
+					const retryAfter = error.retryAfterSeconds ?? this.lastRateLimit.reset ?? undefined;
+					if (error.code !== "quota_exceeded") this.extendRateLimitCooldown(retryAfter);
 					if (attempt < this.maxRetries && retryAfter !== undefined && retryAfter <= 2) {
 						attempt += 1;
-						retryDelay = retryAfter * 1000;
+						retryDelay = 0;
 					} else {
 						throw error;
 					}
@@ -261,7 +286,7 @@ export class StatsApiClient {
 				releaseSlot();
 			}
 
-			if (retryDelay !== undefined) await this.sleep(retryDelay);
+			if (retryDelay !== undefined && retryDelay > 0) await this.sleep(retryDelay);
 		}
 	}
 
