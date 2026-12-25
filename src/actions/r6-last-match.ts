@@ -38,7 +38,7 @@ import type { MetricBounds } from "../statistics/extremes";
 import { MATCH_FIELD_METRICS, summarizeMatch, type MatchSummary } from "../statistics/last-match";
 import { buildMatchUrl } from "../statistics/profile-links";
 import type { StatisticsService } from "../statistics/service";
-import { createSharedService, sharedClient } from "../shared";
+import { clearSharedCacheTtl, createSharedService, setSharedCacheTtl, sharedClient } from "../shared";
 import { LAST_MATCH_UUID } from "./ids";
 import { parsePiRequest } from "./pi-messages";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
@@ -224,8 +224,11 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		const intervals = [...this.runtimes.values()].map((runtime) =>
 			effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals),
 		);
-		const shortest = intervals.length > 0 ? Math.min(...intervals) : effectiveRefreshSeconds(0, this.globals);
-		this.service.setCacheTtlMs(shortest * 1000);
+		if (intervals.length === 0) {
+			clearSharedCacheTtl("last-match");
+			return;
+		}
+		setSharedCacheTtl("last-match", Math.min(...intervals) * 1000);
 	}
 
 	private stopTimers(id: string): void {
