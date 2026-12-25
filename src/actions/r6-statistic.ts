@@ -241,6 +241,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		if (runtime) this.resetRotation(runtime);
 		this.stopTimer(ev.action.id);
 		this.runtimes.delete(ev.action.id);
+		this.syncCacheTtl();
 	}
 
 	override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<KeySettings>): Promise<void> {
