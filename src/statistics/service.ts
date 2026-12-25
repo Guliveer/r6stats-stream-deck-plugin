@@ -111,7 +111,16 @@ export class StatisticsService {
 
 	/** Cache lifetime for per-window data; mirrors the shortest refresh interval. */
 	setCacheTtlMs(ttlMs: number): void {
-		this.cacheTtlMs = Math.max(15_000, Math.min(3_600_000, Math.round(ttlMs)));
+		const nextTtlMs = Math.max(15_000, Math.min(3_600_000, Math.round(ttlMs)));
+		if (nextTtlMs === this.cacheTtlMs) return;
+		this.cacheTtlMs = nextTtlMs;
+
+		// Existing entries must obey the new cadence too. Prefix overrides also
+		// apply to requests that were already in flight when the policy changed.
+		for (const prefix of ["summary:", "matches:", "lastmatch:"]) {
+			this.cache.setTtlForPrefix(prefix, nextTtlMs);
+		}
+		this.cache.setTtlForPrefix("profile:", Math.min(PROFILE_TTL_MS, nextTtlMs));
 	}
 
 	getCacheTtlMs(): number {
