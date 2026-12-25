@@ -277,6 +277,7 @@ export class StatsApiClient {
 				kind: "invalid_response",
 				message: `Stats.CC returned invalid JSON (${path}).`,
 				status: response.status,
+				requestId: response.headers.get("x-request-id") ?? undefined,
 				cause: error,
 			});
 		}
@@ -285,6 +286,7 @@ export class StatsApiClient {
 	private async toError(response: Response, path: string, signal?: AbortSignal): Promise<StatsApiError> {
 		let code: string | undefined;
 		let message: string | undefined;
+		let requestId = response.headers.get("x-request-id") ?? undefined;
 		try {
 			const body = (await response.json()) as unknown;
 			if (signal?.aborted) throw new Error("Request timed out while reading the error body.");
@@ -292,6 +294,7 @@ export class StatsApiClient {
 				const record = body as Record<string, unknown>;
 				if (typeof record.kind === "string") code = record.kind;
 				if (typeof record.message === "string") message = record.message;
+				if (typeof record.request_id === "string") requestId ??= record.request_id;
 			}
 		} catch (error) {
 			// A non-JSON error body is not fatal, but a timed-out body read must
@@ -319,6 +322,7 @@ export class StatsApiClient {
 			status: response.status,
 			code,
 			message: `${message ?? `HTTP ${response.status}`} (${path})`,
+			requestId,
 			rateLimit: this.lastRateLimit,
 		});
 
@@ -330,6 +334,7 @@ export class StatsApiClient {
 				code,
 				message: `${message ?? "Too many requests"} (${path})`,
 				retryAfterSeconds: retryAfter ?? undefined,
+				requestId,
 				rateLimit: this.lastRateLimit,
 			});
 		}
