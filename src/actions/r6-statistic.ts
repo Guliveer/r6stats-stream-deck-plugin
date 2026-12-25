@@ -11,7 +11,7 @@ import streamDeck, {
 import type { JsonValue } from "@elgato/utils";
 
 import type { StatsApiClient } from "../api/client";
-import { isStatsApiError, type ApiErrorKind } from "../api/errors";
+import { apiErrorLogMessage, isStatsApiError, type ApiErrorKind } from "../api/errors";
 import { bundledIconDataUri } from "../render/bundled-icons";
 import { formatCount } from "../render/format";
 import { toImageDataUrl, buildKeySvg } from "../render/key-image";
@@ -738,6 +738,7 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 
 function toKeyError(error: unknown): KeyErrorInfo {
 	if (isStatsApiError(error)) {
+		streamDeck.logger.warn(`Statistic refresh failed: ${apiErrorLogMessage(error)}`);
 		const kind: ApiErrorKind = error.kind;
 		return error.retryAfterSeconds === undefined ? { kind } : { kind, retryAfterSeconds: error.retryAfterSeconds };
 	}
