@@ -71,7 +71,7 @@ export function describeApiError(error: StatsApiError): string {
 		case "missing_scope":
 			switch (error.code) {
 				case "profile_not_allowed":
-					return "This Stats.CC application is not allowed to read the selected profile.";
+					return "This profile is not in the application's allowed test profiles. Add it in Stats.CC settings or use an application with production access.";
 				case "application_revoked":
 					return "Stats.CC has revoked access for this application.";
 				case "ip_not_allowed":
@@ -93,6 +93,8 @@ export function describeApiError(error: StatsApiError): string {
 		case "not_found":
 			if (error.code === "unknown_profile") return "Profile not found on Stats.CC.";
 			if (error.code === "unknown_playlist") return "That playlist is not available on Stats.CC.";
+			if (error.code === "unknown_season") return "That season is not available on Stats.CC.";
+			if (error.code === "unknown_match") return "Stats.CC could not find the match used for pagination. Refresh the profile.";
 			return "Stats.CC could not find that data.";
 		case "validation":
 			return "Stats.CC rejected the request parameters.";
