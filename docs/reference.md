@@ -212,6 +212,7 @@ Shows the most recent match of the selected playlist, straight from
 | **HS**                       | Headshot count                                   |
 | **RP**                       | `+87` / `-23` / `—`, from the match's own ladder |
 | **Map / Mode**               | Display names                                    |
+| **Duration**                 | Elapsed time between `started_at` and `ended_at` (`m:ss`) |
 
 - **Playlist** selects which queue the match comes from: all playlists, Flex, Solo/Duo, Legend, any
   ranked, quick match or unranked. The key only shows a match from the selected board — a Flex key
