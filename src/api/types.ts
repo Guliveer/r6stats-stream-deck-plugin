@@ -1,6 +1,6 @@
 /**
- * Types for the Stats.CC Siege API (v3.32.0), derived from the published OpenAPI
- * document at https://r6.stats.cc/docs. Only the fields this plugin reads
+ * Types for the Stats.CC Siege API, derived from the published OpenAPI document
+ * at https://r6.stats.cc/docs. Only the fields this plugin reads
  * are modelled; every model keeps the API's snake_case property names.
  */
 
