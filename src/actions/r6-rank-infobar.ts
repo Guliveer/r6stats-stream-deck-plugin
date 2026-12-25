@@ -110,6 +110,7 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 		if (runtime) runtime.disposed = true;
 		this.stopTimers(ev.action.id);
 		this.runtimes.delete(ev.action.id);
+		this.syncCacheTtl();
 	}
 
 	override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<RankInfobarSettings>): Promise<void> {
