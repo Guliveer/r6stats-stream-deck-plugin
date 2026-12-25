@@ -207,9 +207,12 @@ describe("StatsApiClient", () => {
 			ok: true,
 			status: 200,
 			headers: new Headers({ "content-type": "application/json" }),
-			json: vi.fn(() => new Promise<unknown>((_resolve, reject) => {
-				signal?.addEventListener("abort", () => reject(new Error("Body read aborted")));
-			})),
+			json: vi.fn(
+				() =>
+					new Promise<unknown>((_resolve, reject) => {
+						signal?.addEventListener("abort", () => reject(new Error("Body read aborted")));
+					}),
+			),
 		} as unknown as Response;
 		const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
 			signal = init?.signal ?? undefined;
