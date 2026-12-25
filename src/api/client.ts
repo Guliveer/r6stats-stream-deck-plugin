@@ -233,17 +233,17 @@ export class StatsApiClient {
 
 			try {
 				const response = await this.fetchImpl(url, { method: "GET", headers, signal: controller.signal });
-				this.lastRateLimit = parseRateLimitHeaders(response.headers);
-				if (this.lastRateLimit.remaining === 0) {
-					this.extendRateLimitCooldown(this.lastRateLimit.reset ?? undefined);
+				const rateLimit = parseRateLimitHeaders(response.headers);
+				this.lastRateLimit = rateLimit;
+				if (rateLimit.remaining === 0) {
+					this.extendRateLimitCooldown(rateLimit.reset ?? undefined);
 				}
 
 				if (response.ok) return await this.readJson(response, path, controller.signal);
 
-				const error = await this.toError(response, path, controller.signal);
+				const error = await this.toError(response, path, controller.signal, rateLimit);
 				if (error.kind === "rate_limited") {
-					this.lastRateLimit = { ...this.lastRateLimit, retryAfter: error.retryAfterSeconds ?? null };
-					const retryAfter = error.retryAfterSeconds ?? this.lastRateLimit.reset ?? undefined;
+					const retryAfter = error.retryAfterSeconds ?? rateLimit.reset ?? undefined;
 					if (error.code !== "quota_exceeded") this.extendRateLimitCooldown(retryAfter);
 					if (attempt < this.maxRetries && retryAfter !== undefined && retryAfter <= 2) {
 						attempt += 1;
@@ -308,7 +308,12 @@ export class StatsApiClient {
 		}
 	}
 
-	private async toError(response: Response, path: string, signal?: AbortSignal): Promise<StatsApiError> {
+	private async toError(
+		response: Response,
+		path: string,
+		signal: AbortSignal,
+		rateLimit: RateLimitInfo,
+	): Promise<StatsApiError> {
 		let code: string | undefined;
 		let message: string | undefined;
 		let requestId = response.headers.get("x-request-id") ?? undefined;
@@ -348,11 +353,11 @@ export class StatsApiClient {
 			code,
 			message: `${message ?? `HTTP ${response.status}`} (${path})`,
 			requestId,
-			rateLimit: this.lastRateLimit,
+			rateLimit,
 		});
 
 		if (kind === "rate_limited") {
-			const retryAfter = this.lastRateLimit.retryAfter ?? this.lastRateLimit.reset ?? undefined;
+			const retryAfter = rateLimit.retryAfter ?? rateLimit.reset ?? undefined;
 			return new StatsApiError({
 				kind,
 				status: response.status,
@@ -360,7 +365,7 @@ export class StatsApiClient {
 				message: `${message ?? "Too many requests"} (${path})`,
 				retryAfterSeconds: retryAfter ?? undefined,
 				requestId,
-				rateLimit: this.lastRateLimit,
+				rateLimit,
 			});
 		}
 		return error;
