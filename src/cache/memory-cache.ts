@@ -61,13 +61,18 @@ export class MemoryCache {
 		const pending = this.inFlight.get(key);
 		if (pending) return pending as Promise<T>;
 
-		const promise = loader()
+		// Defer the loader to a microtask so the in-flight identity is installed
+		// before it can settle. Invalidation removes that identity; an older load
+		// may still resolve for its original caller, but must never repopulate cache
+		// or delete a newer request's in-flight entry.
+		const promise = Promise.resolve()
+			.then(loader)
 			.then((value) => {
-				this.set(key, value, ttlMs);
+				if (this.inFlight.get(key) === promise) this.set(key, value, ttlMs);
 				return value;
 			})
 			.finally(() => {
-				this.inFlight.delete(key);
+				if (this.inFlight.get(key) === promise) this.inFlight.delete(key);
 			});
 
 		this.inFlight.set(key, promise);
