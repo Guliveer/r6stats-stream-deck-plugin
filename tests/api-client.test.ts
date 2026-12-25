@@ -125,7 +125,7 @@ describe("StatsApiClient", () => {
 		const error = (await client.getProfile("restricted").catch((caught: unknown) => caught)) as StatsApiError;
 		expect(error.kind).toBe("missing_scope");
 		expect(error.code).toBe("profile_not_allowed");
-		expect(error.message).toContain("allowed test profiles");
+		expect(error.message).toContain("not one of the application's test profiles");
 	});
 
 	it("reports unknown_profile from a 404 response", async () => {
