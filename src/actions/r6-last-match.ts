@@ -410,7 +410,6 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 			return { ok: Boolean(match) };
 		} catch (error) {
 			if (generation !== runtime.generation) return { ok: false };
-			const message = isStatsApiError(error) ? error.message : "Unexpected error.";
 			streamDeck.logger.warn(`Last match refresh failed: ${apiErrorLogMessage(error)}`);
 			await this.show(runtime, {
 				label: "LAST MATCH",
