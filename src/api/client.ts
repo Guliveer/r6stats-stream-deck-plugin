@@ -267,7 +267,9 @@ export class StatsApiClient {
 
 	private async readJson(response: Response, path: string, signal?: AbortSignal): Promise<unknown> {
 		try {
-			return (await response.json()) as unknown;
+			const payload = (await response.json()) as unknown;
+			if (signal?.aborted) throw new Error("Request timed out while reading the response body.");
+			return payload;
 		} catch (error) {
 			// Preserve aborts so the request-level timeout can classify and retry them.
 			if (signal?.aborted) throw error;
@@ -285,6 +287,7 @@ export class StatsApiClient {
 		let message: string | undefined;
 		try {
 			const body = (await response.json()) as unknown;
+			if (signal?.aborted) throw new Error("Request timed out while reading the error body.");
 			if (typeof body === "object" && body !== null) {
 				const record = body as Record<string, unknown>;
 				if (typeof record.kind === "string") code = record.kind;
