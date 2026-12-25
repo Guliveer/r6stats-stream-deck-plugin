@@ -252,6 +252,7 @@ export interface SearchProfileEntity {
 export interface ErrorEntity {
 	kind: string;
 	message: string;
+	request_id?: string;
 }
 
 export interface ValidationIssue {
