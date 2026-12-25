@@ -267,15 +267,17 @@ describe("StatsApiClient", () => {
 	});
 
 	it("parses the application's quota window separately from the rate-limit bucket", () => {
-		const info = parseRateLimitHeaders(new Headers({
-			"RateLimit-Limit": "60",
-			"RateLimit-Remaining": "42",
-			"RateLimit-Reset": "15",
-			"Retry-After": "30",
-			"x-quota-limit": "1000",
-			"x-quota-remaining": "250",
-			"x-quota-reset": "1790000000",
-		}));
+		const info = parseRateLimitHeaders(
+			new Headers({
+				"RateLimit-Limit": "60",
+				"RateLimit-Remaining": "42",
+				"RateLimit-Reset": "15",
+				"Retry-After": "30",
+				"x-quota-limit": "1000",
+				"x-quota-remaining": "250",
+				"x-quota-reset": "1790000000",
+			}),
+		);
 
 		expect(info).toEqual({
 			limit: 60,
