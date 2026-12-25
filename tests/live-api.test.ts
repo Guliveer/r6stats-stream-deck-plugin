@@ -13,7 +13,7 @@ const profiles = [
  * Opt-in smoke tests against the live Stats.CC API.
  *
  * Run with STATS_CC_API_KEY set to an application key that has both the
- * \`profiles\` and \`matches\` scopes and is allowed to read the two test profiles.
+ * `profiles` and `matches` scopes and is allowed to read the two test profiles.
  * These tests are deliberately excluded from the normal offline unit suite.
  */
 describe.skipIf(!apiKey)("Stats.CC live API compatibility", () => {
@@ -31,7 +31,7 @@ describe.skipIf(!apiKey)("Stats.CC live API compatibility", () => {
 	});
 
 	for (const expected of profiles) {
-		it(\`reads profile, summary and match history for \${expected.username}\`, async () => {
+		it(`reads profile, summary and match history for ${expected.username}`, async () => {
 			const profile = await client.getProfile(expected.id);
 			expect(profile.id).toBe(expected.id);
 			expect(profile.username.toLocaleLowerCase()).toBe(expected.username.toLocaleLowerCase());
