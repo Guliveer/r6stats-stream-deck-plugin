@@ -272,4 +272,9 @@ export interface RateLimitInfo {
 	reset: number | null;
 	/** Seconds to wait before retrying, from a 429 response. */
 	retryAfter: number | null;
+	/** Application quota window disclosed by x-quota-* headers. */
+	quotaLimit: number | null;
+	quotaRemaining: number | null;
+	/** Unix timestamp (seconds) at which the application quota resets. */
+	quotaReset: number | null;
 }
