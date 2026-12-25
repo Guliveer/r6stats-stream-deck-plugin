@@ -51,7 +51,7 @@ import {
 	type RankBoard,
 } from "../statistics/ranks";
 import type { MetricResponse, StatisticsService } from "../statistics/service";
-import { createSharedService, sharedClient } from "../shared";
+import { clearSharedCacheTtl, createSharedService, setSharedCacheTtl, sharedClient } from "../shared";
 import { ACTION_UUID } from "./ids";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
 import { parsePiRequest } from "./pi-messages";
@@ -336,8 +336,11 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		const intervals = [...this.runtimes.values()].map((runtime) =>
 			effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals),
 		);
-		const shortest = intervals.length > 0 ? Math.min(...intervals) : effectiveRefreshSeconds(0, this.globals);
-		this.service.setCacheTtlMs(shortest * 1000);
+		if (intervals.length === 0) {
+			clearSharedCacheTtl("statistic");
+			return;
+		}
+		setSharedCacheTtl("statistic", Math.min(...intervals) * 1000);
 	}
 
 	private stopTimer(id: string): void {
