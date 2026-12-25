@@ -24,7 +24,7 @@ import {
 } from "../settings/types";
 import type { StatisticsService } from "../statistics/service";
 import { rankRotation, type CurrentRank } from "../statistics/ranks";
-import { createSharedService, sharedClient } from "../shared";
+import { clearSharedCacheTtl, createSharedService, setSharedCacheTtl, sharedClient } from "../shared";
 import { RANK_INFOBAR_UUID } from "./ids";
 import { parsePiRequest } from "./pi-messages";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
@@ -178,8 +178,11 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 		const intervals = [...this.runtimes.values()].map((runtime) =>
 			effectiveRefreshSeconds(runtime.settings.refreshInterval, this.globals),
 		);
-		const shortest = intervals.length > 0 ? Math.min(...intervals) : effectiveRefreshSeconds(0, this.globals);
-		this.service.setCacheTtlMs(shortest * 1000);
+		if (intervals.length === 0) {
+			clearSharedCacheTtl("rank-infobar");
+			return;
+		}
+		setSharedCacheTtl("rank-infobar", Math.min(...intervals) * 1000);
 	}
 
 	private stopTimers(id: string): void {
