@@ -188,13 +188,19 @@ describe("StatsApiClient", () => {
 	});
 
 	it("keeps the timeout active while the response body is being read", async () => {
+		let signal: AbortSignal | undefined;
 		const response = {
 			ok: true,
 			status: 200,
 			headers: new Headers({ "content-type": "application/json" }),
-			json: vi.fn(() => new Promise<unknown>(() => undefined)),
+			json: vi.fn(() => new Promise<unknown>((_resolve, reject) => {
+				signal?.addEventListener("abort", () => reject(new Error("Body read aborted")));
+			})),
 		} as unknown as Response;
-		const fetchImpl = vi.fn(async () => response);
+		const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+			signal = init?.signal ?? undefined;
+			return response;
+		});
 		const client = new StatsApiClient({
 			fetchImpl: fetchImpl as unknown as (input: string, init?: RequestInit) => Promise<Response>,
 			timeoutMs: 10,
