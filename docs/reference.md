@@ -458,7 +458,8 @@ the Stream Deck actions. HTTP is mocked with fixtures derived from the Stats.CC 
 
 An opt-in live smoke suite checks the current config and the sample profiles Heenull.FLM and SkittIz.
 Run it with `STATS_CC_LIVE=1`. Anonymous requests are currently accepted; optionally set
-`STATS_CC_API_KEY` to an application key with `profiles` and `matches` scopes if you have one:
+`STATS_CC_API_KEY` to an application key with `profiles` and `matches` scopes if you have one. A
+sandbox key must also have both sample profiles listed in its test-profile allowlist:
 
 ```bash
 STATS_CC_LIVE=1 npm run test:live
