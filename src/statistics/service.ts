@@ -251,7 +251,11 @@ export class StatisticsService {
 			}),
 			emptySummary(),
 		);
-		if (withStreak) merged.streak = await this.newestBoardStreak(profileId, slugs, summaries);
+		if (withStreak) {
+			const streak = await this.newestBoardStreak(profileId, slugs, summaries);
+			if (streak === undefined) delete merged.streak;
+			else merged.streak = streak;
+		}
 		return merged;
 	}
 
@@ -260,7 +264,7 @@ export class StatisticsService {
 		profileId: string,
 		slugs: readonly string[],
 		summaries: readonly ProfileSummaryEntity[],
-	): Promise<number> {
+	): Promise<number | undefined> {
 		const matches = await Promise.all(slugs.map((slug) => this.loadLastMatch(profileId, slug)));
 		let newest = Number.NEGATIVE_INFINITY;
 		let index = 0;
@@ -271,7 +275,7 @@ export class StatisticsService {
 				index = position;
 			}
 		});
-		return summaries[index]?.streak ?? 0;
+		return summaries[index]?.streak;
 	}
 
 	/** Match history of one or more boards, newest first and without duplicates. */
@@ -386,16 +390,29 @@ export class StatisticsService {
 		let complete = true;
 
 		for (let page = 0; page < this.maxMatchPages; page += 1) {
-			const batch = await this.client.getMatches({
-				profileId,
-				playlist: playlistSlug,
-				season: seasonSlug,
-				before,
-				limit: MATCHES_PAGE_SIZE,
-			});
+			let pageResult: { matches: ProfileMatchEntity[]; rawCount: number };
+			if (typeof this.client.getMatchesPage === "function") {
+				pageResult = await this.client.getMatchesPage({
+					profileId,
+					playlist: playlistSlug,
+					season: seasonSlug,
+					before,
+					limit: MATCHES_PAGE_SIZE,
+				});
+			} else {
+				const legacyMatches = await this.client.getMatches({
+					profileId,
+					playlist: playlistSlug,
+					season: seasonSlug,
+					before,
+					limit: MATCHES_PAGE_SIZE,
+				});
+				pageResult = { matches: legacyMatches, rawCount: legacyMatches.length };
+			}
+			const batch = pageResult.matches;
 			matches.push(...batch);
 
-			if (batch.length < MATCHES_PAGE_SIZE) break;
+			if (pageResult.rawCount < MATCHES_PAGE_SIZE) break;
 
 			const oldest = batch[batch.length - 1];
 			const oldestEnd = parseTimestamp(oldest?.ended_at) ?? parseTimestamp(oldest?.started_at);
@@ -409,7 +426,8 @@ export class StatisticsService {
 			if (page === this.maxMatchPages - 1) complete = false;
 		}
 
-		return { matches, complete };
+		const unique = [...new Map(matches.map((match) => [match.id, match])).values()];
+		return { matches: unique, complete };
 	}
 
 	/**
@@ -524,7 +542,6 @@ function emptySummary(): ProfileSummaryEntity {
 		kills: 0,
 		deaths: 0,
 		rank_points_delta: 0,
-		streak: 0,
 	};
 }
 
@@ -559,5 +576,8 @@ function toValidationResult(error: unknown): ValidationResult {
 
 /** True when a failure means the key or scopes are unusable, not merely transient. */
 export function isConfigurationError(error: unknown): boolean {
-	return error instanceof StatsApiError && (error.kind === "unauthorized" || error.kind === "missing_scope");
+	return (
+		error instanceof StatsApiError &&
+		(error.kind === "unauthorized" || error.kind === "missing_scope" || error.kind === "forbidden")
+	);
 }

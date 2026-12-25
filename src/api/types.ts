@@ -95,6 +95,7 @@ export interface ConfigEntity {
 	platform_families?: Record<string, PlatformFamilyEntity>;
 	ranks?: Record<string, RankEntity>;
 	playlists: Record<string, PlaylistEntity>;
+	profile_match_outcomes?: Record<string, { slug: string; display: string }>;
 	modes: Record<string, ModeEntity>;
 }
 
@@ -114,7 +115,7 @@ export interface ProfileSummaryEntity {
 	 */
 	rank_points_delta: number;
 	/** Run of wins (positive) or losses and abandons (negative) the window ends on. */
-	streak: number;
+	streak?: number;
 }
 
 /** `GET /v2/profiles/{profile_id}/matches` — one match with the profile's totals. */

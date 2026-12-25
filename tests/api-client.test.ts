@@ -123,7 +123,7 @@ describe("StatsApiClient", () => {
 		]);
 
 		const error = (await client.getProfile("restricted").catch((caught: unknown) => caught)) as StatsApiError;
-		expect(error.kind).toBe("missing_scope");
+		expect(error.kind).toBe("forbidden");
 		expect(error.code).toBe("profile_not_allowed");
 		expect(error.message).toContain("not one of the application's test profiles");
 		expect(describeApiError(error)).toContain("allowed test profiles");
