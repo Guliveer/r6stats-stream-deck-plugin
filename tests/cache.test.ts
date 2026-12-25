@@ -72,4 +72,52 @@ describe("MemoryCache", () => {
 		cache.set("key", "value", 0);
 		expect(cache.get("key")).toBeUndefined();
 	});
+	it("does not cache a result from a load invalidated while it was pending", async () => {
+		const cache = new MemoryCache();
+		let resolveOld!: (value: string) => void;
+		const oldLoad = cache.getOrLoad(
+			"profile:player",
+			1_000,
+			() => new Promise<string>((resolve) => {
+				resolveOld = resolve;
+			}),
+		);
+
+		cache.invalidate("profile:");
+		await expect(cache.getOrLoad("profile:player", 1_000, async () => "fresh")).resolves.toBe("fresh");
+		resolveOld("stale");
+		await expect(oldLoad).resolves.toBe("stale");
+
+		expect(cache.get("profile:player")).toBe("fresh");
+	});
+
+	it("does not let an invalidated load remove a newer in-flight request", async () => {
+		const cache = new MemoryCache();
+		let resolveOld!: (value: string) => void;
+		let resolveNew!: (value: string) => void;
+		const oldLoad = cache.getOrLoad(
+			"summary:player",
+			1_000,
+			() => new Promise<string>((resolve) => {
+				resolveOld = resolve;
+			}),
+		);
+
+		cache.invalidate("summary:");
+		const newLoader = vi.fn(
+			() => new Promise<string>((resolve) => {
+				resolveNew = resolve;
+			}),
+		);
+		const newLoad = cache.getOrLoad("summary:player", 1_000, newLoader);
+		resolveOld("old");
+		await oldLoad;
+
+		const joinedLoad = cache.getOrLoad("summary:player", 1_000, newLoader);
+		expect(newLoader).toHaveBeenCalledTimes(1);
+		resolveNew("new");
+		await expect(Promise.all([newLoad, joinedLoad])).resolves.toEqual(["new", "new"]);
+		expect(cache.get("summary:player")).toBe("new");
+	});
+
 });
