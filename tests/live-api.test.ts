@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { StatsApiClient } from "../src/api/client";
 
+const liveEnabled = process.env.STATS_CC_LIVE === "1";
 const apiKey = process.env.STATS_CC_API_KEY;
 
 const profiles = [
@@ -12,11 +13,11 @@ const profiles = [
 /**
  * Opt-in smoke tests against the live Stats.CC API.
  *
- * Run with STATS_CC_API_KEY set to an application key that has both the
- * `profiles` and `matches` scopes and is allowed to read the two test profiles.
- * These tests are deliberately excluded from the normal offline unit suite.
+ * Run with STATS_CC_LIVE=1. Anonymous requests are currently accepted by Stats.CC;
+ * optionally set STATS_CC_API_KEY to an application key with the `profiles` and
+ * `matches` scopes if you have one. The tests are excluded from the normal offline suite.
  */
-describe.skipIf(!apiKey)("Stats.CC live API compatibility", () => {
+describe.skipIf(!liveEnabled)("Stats.CC live API compatibility", () => {
 	const client = new StatsApiClient({
 		apiKey,
 		timeoutMs: 15_000,
