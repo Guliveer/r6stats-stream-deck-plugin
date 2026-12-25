@@ -125,6 +125,7 @@ export class R6LastMatchAction extends SingletonAction<LastMatchSettings> {
 		runtime?.animator.cancel();
 		this.stopTimers(ev.action.id);
 		this.runtimes.delete(ev.action.id);
+		this.syncCacheTtl();
 	}
 
 	override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<LastMatchSettings>): Promise<void> {
