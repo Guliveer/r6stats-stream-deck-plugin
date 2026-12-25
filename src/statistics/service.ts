@@ -576,5 +576,8 @@ function toValidationResult(error: unknown): ValidationResult {
 
 /** True when a failure means the key or scopes are unusable, not merely transient. */
 export function isConfigurationError(error: unknown): boolean {
-	return error instanceof StatsApiError && (error.kind === "unauthorized" || error.kind === "missing_scope" || error.kind === "forbidden");
+	return (
+		error instanceof StatsApiError &&
+		(error.kind === "unauthorized" || error.kind === "missing_scope" || error.kind === "forbidden")
+	);
 }
