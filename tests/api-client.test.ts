@@ -94,6 +94,20 @@ describe("StatsApiClient", () => {
 		expect(error.status).toBe(403);
 	});
 
+	it("preserves profile restrictions from the API error kind", async () => {
+		const { client } = makeClient([
+			jsonResponse({
+				status: 403,
+				body: { kind: "profile_not_allowed", message: "The profile is not one of the application's test profiles." },
+			}),
+		]);
+
+		const error = (await client.getProfile("restricted").catch((caught: unknown) => caught)) as StatsApiError;
+		expect(error.kind).toBe("missing_scope");
+		expect(error.code).toBe("profile_not_allowed");
+		expect(error.message).toContain("not one of the application's test profiles");
+	});
+
 	it("reports unknown_profile from a 404 response", async () => {
 		const { client } = makeClient([
 			jsonResponse({ status: 404, body: { kind: "unknown_profile", message: "Profile not found" } }),
