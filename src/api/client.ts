@@ -350,7 +350,9 @@ export class StatsApiClient {
 			response.status === 401
 				? "unauthorized"
 				: response.status === 403
-					? "missing_scope"
+					? code === "missing_scope"
+						? "missing_scope"
+						: "forbidden"
 					: response.status === 429
 						? "rate_limited"
 						: response.status === 404
