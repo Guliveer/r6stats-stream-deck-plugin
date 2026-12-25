@@ -7,6 +7,7 @@ import type { RateLimitInfo } from "./types";
 export type ApiErrorKind =
 	| "unauthorized"
 	| "missing_scope"
+	| "forbidden"
 	| "rate_limited"
 	| "not_found"
 	| "validation"
@@ -69,6 +70,8 @@ export function describeApiError(error: StatsApiError): string {
 		case "unauthorized":
 			return "Stats.CC refused the request.";
 		case "missing_scope":
+			return "Stats.CC denied access to this data. Check the application's scopes.";
+		case "forbidden":
 			switch (error.code) {
 				case "profile_not_allowed":
 					return "This profile is not in the application's allowed test profiles. Add it in Stats.CC settings or use an application with production access.";
@@ -78,7 +81,7 @@ export function describeApiError(error: StatsApiError): string {
 				case "origin_not_allowed":
 					return "Stats.CC rejected this request from the current network or origin.";
 				default:
-					return "Stats.CC denied access to this data. Check the application's scopes.";
+					return "Stats.CC refused this request.";
 			}
 		case "rate_limited": {
 			if (error.code === "quota_exceeded") {
