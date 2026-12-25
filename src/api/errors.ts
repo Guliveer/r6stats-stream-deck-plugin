@@ -71,7 +71,9 @@ export function describeApiError(error: StatsApiError): string {
 		case "missing_scope":
 			switch (error.code) {
 				case "profile_not_allowed":
-					return "This profile is not in the application's allowed test profiles. Add it in Stats.CC settings or use an application with production access.";
+					return (
+						"This profile is not in the application's allowed test profiles. Add it in Stats.CC settings or use an application with production access."
+					);
 				case "application_revoked":
 					return "Stats.CC has revoked access for this application.";
 				case "ip_not_allowed":
@@ -94,7 +96,9 @@ export function describeApiError(error: StatsApiError): string {
 			if (error.code === "unknown_profile") return "Profile not found on Stats.CC.";
 			if (error.code === "unknown_playlist") return "That playlist is not available on Stats.CC.";
 			if (error.code === "unknown_season") return "That season is not available on Stats.CC.";
-			if (error.code === "unknown_match") return "Stats.CC could not find the match used for pagination. Refresh the profile.";
+			if (error.code === "unknown_match") {
+				return "Stats.CC could not find the match used for pagination. Refresh the profile.";
+			}
 			return "Stats.CC could not find that data.";
 		case "validation":
 			return "Stats.CC rejected the request parameters.";
@@ -113,6 +117,8 @@ export function describeApiError(error: StatsApiError): string {
 
 /** Adds the server-side request ID to diagnostic logs without changing user-facing text. */
 export function apiErrorLogMessage(error: unknown): string {
-	if (!(error instanceof StatsApiError)) return error instanceof Error ? error.message : "Unexpected error.";
+	if (!(error instanceof StatsApiError)) {
+		return error instanceof Error ? error.message : "Unexpected error.";
+	}
 	return error.requestId ? `${error.message} [request_id: ${error.requestId}]` : error.message;
 }
