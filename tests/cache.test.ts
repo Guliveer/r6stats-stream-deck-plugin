@@ -67,6 +67,35 @@ describe("MemoryCache", () => {
 		expect(cache.size).toBe(2);
 	});
 
+	it("applies a shorter TTL to existing entries based on their original age", () => {
+		let now = 1_000;
+		const cache = new MemoryCache({ now: () => now });
+		cache.set("summary:player", "cached", 1_000);
+
+		now += 500;
+		cache.setTtlForPrefix("summary:", 100);
+
+		expect(cache.get("summary:player")).toBeUndefined();
+	});
+
+	it("applies a changed TTL policy to loads that are already in flight", async () => {
+		const cache = new MemoryCache();
+		let resolve!: (value: string) => void;
+		const load = cache.getOrLoad(
+			"summary:player",
+			5_000,
+			() => new Promise<string>((done) => {
+				resolve = done;
+			}),
+		);
+
+		cache.setTtlForPrefix("summary:", 50);
+		resolve("fresh");
+		await load;
+
+		expect(cache.get("summary:player")).toBe("fresh");
+	});
+
 	it("ignores non-positive TTLs", () => {
 		const cache = new MemoryCache();
 		cache.set("key", "value", 0);
