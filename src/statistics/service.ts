@@ -19,8 +19,8 @@ import { resolveRangeWindow, resolveWindow, type TimeWindow } from "./periods";
 
 /** Stats.CC documentation: refreshing reference data every 15 minutes is plenty. */
 export const CONFIG_TTL_MS = 15 * 60_000;
-/** Profiles change as matches are played; a few minutes of staleness is harmless. */
-export const PROFILE_TTL_MS = 5 * 60_000;
+/** Keep rank/profile data reasonably fresh even when a key refreshes slowly. */
+export const PROFILE_TTL_MS = 90_000;
 /** The matches endpoint returns at most 20 rows per request. */
 export const MATCHES_PAGE_SIZE = 20;
 /** 10 pages cover 200 matches, enough for the supported windows in practice. */
@@ -139,7 +139,9 @@ export class StatisticsService {
 	async getProfile(profileId: string, options: { force?: boolean } = {}): Promise<FullProfileEntity> {
 		const key = `profile:${profileId}`;
 		if (options.force) this.cache.delete(key);
-		return this.cache.getOrLoad(key, PROFILE_TTL_MS, () => this.client.getProfile(profileId));
+		// Follow the shared refresh cadence, but never let profile/rank data remain
+		// stale longer than 90 seconds while active statistic keys refresh faster.
+		return this.cache.getOrLoad(key, Math.min(PROFILE_TTL_MS, this.cacheTtlMs), () => this.client.getProfile(profileId));
 	}
 
 	/**
