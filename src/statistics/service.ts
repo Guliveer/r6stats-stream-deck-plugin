@@ -390,22 +390,25 @@ export class StatisticsService {
 		let complete = true;
 
 		for (let page = 0; page < this.maxMatchPages; page += 1) {
-			const pageResult =
-				typeof this.client.getMatchesPage === "function"
-					? await this.client.getMatchesPage({
-							profileId,
-							playlist: playlistSlug,
-							season: seasonSlug,
-							before,
-							limit: MATCHES_PAGE_SIZE,
-						})
-					: await this.client.getMatches({
-							profileId,
-							playlist: playlistSlug,
-							season: seasonSlug,
-							before,
-							limit: MATCHES_PAGE_SIZE,
-						}).then((legacyMatches) => ({ matches: legacyMatches, rawCount: legacyMatches.length }));
+			let pageResult: { matches: ProfileMatchEntity[]; rawCount: number };
+			if (typeof this.client.getMatchesPage === "function") {
+				pageResult = await this.client.getMatchesPage({
+					profileId,
+					playlist: playlistSlug,
+					season: seasonSlug,
+					before,
+					limit: MATCHES_PAGE_SIZE,
+				});
+			} else {
+				const legacyMatches = await this.client.getMatches({
+					profileId,
+					playlist: playlistSlug,
+					season: seasonSlug,
+					before,
+					limit: MATCHES_PAGE_SIZE,
+				});
+				pageResult = { matches: legacyMatches, rawCount: legacyMatches.length };
+			}
 			const batch = pageResult.matches;
 			matches.push(...batch);
 
