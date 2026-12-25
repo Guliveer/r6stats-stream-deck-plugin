@@ -1,7 +1,7 @@
 {
 	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
 	"Name": "R6 Stats",
-	"Version": "1.2.0.0",
+	"Version": "1.3.0.0",
 	"Author": "Guliveer",
 	"Actions": [
 		{
@@ -10,7 +10,9 @@
 			"Icon": "imgs/actions/statistic/icon",
 			"Tooltip": "Shows one Rainbow Six Siege statistic from Stats.CC on this key.",
 			"PropertyInspectorPath": "ui/r6-statistic.html",
-			"Controllers": ["Keypad"],
+			"Controllers": [
+				"Keypad"
+			],
 			"States": [
 				{
 					"Image": "imgs/actions/statistic/key",
@@ -24,7 +26,9 @@
 			"Icon": "imgs/actions/statistic/icon",
 			"Tooltip": "Shows your current Rainbow Six Siege rank on the Stream Deck Neo info bar.",
 			"PropertyInspectorPath": "ui/rank-infobar.html",
-			"Controllers": ["Neo"],
+			"Controllers": [
+				"Neo"
+			],
 			"States": [
 				{
 					"Image": "imgs/actions/statistic/key",
@@ -38,7 +42,9 @@
 			"Icon": "imgs/actions/statistic/icon",
 			"Tooltip": "Opens your Rainbow Six Siege profile on Stats.CC or the Tracker Network.",
 			"PropertyInspectorPath": "ui/profile-link.html",
-			"Controllers": ["Keypad"],
+			"Controllers": [
+				"Keypad"
+			],
 			"States": [
 				{
 					"Image": "imgs/actions/statistic/key",
@@ -52,7 +58,9 @@
 			"Icon": "imgs/actions/statistic/icon",
 			"Tooltip": "Shows a statistic from the most recent Rainbow Six Siege match.",
 			"PropertyInspectorPath": "ui/last-match.html",
-			"Controllers": ["Keypad"],
+			"Controllers": [
+				"Keypad"
+			],
 			"States": [
 				{
 					"Image": "imgs/actions/statistic/key",
