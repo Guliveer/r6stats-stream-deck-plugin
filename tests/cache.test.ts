@@ -92,6 +92,7 @@ describe("MemoryCache", () => {
 		);
 
 		cache.setTtlForPrefix("summary:", 50);
+		await Promise.resolve();
 		resolve("fresh");
 		await load;
 		now += 51;
