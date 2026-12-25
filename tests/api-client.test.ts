@@ -98,7 +98,10 @@ describe("StatsApiClient", () => {
 		const { client } = makeClient([
 			jsonResponse({
 				status: 403,
-				body: { kind: "profile_not_allowed", message: "The profile is not one of the application's test profiles." },
+				body: {
+					kind: "profile_not_allowed",
+					message: "The profile is not one of the application's test profiles.",
+				},
 			}),
 		]);
 
