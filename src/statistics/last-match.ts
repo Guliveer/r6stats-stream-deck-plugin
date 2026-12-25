@@ -14,6 +14,7 @@ export const MATCH_FIELDS = [
 	"rp",
 	"map",
 	"mode",
+	"duration",
 ] as const;
 // There is no separate "rounds" field: the round score is what `score` shows.
 
@@ -31,6 +32,7 @@ export const MATCH_FIELD_LABELS: Record<MatchField, string> = {
 	rp: "RP",
 	map: "MAP",
 	mode: "MODE",
+	duration: "DURATION",
 };
 
 /** Longer labels used in the property inspector. */
@@ -46,6 +48,7 @@ export const MATCH_FIELD_NAMES: Record<MatchField, string> = {
 	rp: "RP change",
 	map: "Map",
 	mode: "Mode",
+	duration: "Match duration",
 };
 
 export const MATCH_RESULTS = ["win", "loss", "draw", "abandon", "unknown"] as const;
@@ -108,6 +111,17 @@ function formatScore(scores: number[] | undefined): string {
 	const [first, second] = scores;
 	if (typeof first !== "number" || typeof second !== "number") return "—";
 	return `${first}:${second}`;
+}
+
+function formatDuration(startedAt: string | undefined, endedAt: string | undefined): string {
+	if (!startedAt || !endedAt) return "—";
+	const start = Date.parse(startedAt);
+	const end = Date.parse(endedAt);
+	if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return "—";
+	const totalSeconds = Math.round((end - start) / 1000);
+	const minutes = Math.floor(totalSeconds / 60);
+	const seconds = totalSeconds % 60;
+	return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 function formatDelta(value: unknown): string {
@@ -188,6 +202,7 @@ export function summarizeMatch(match: ProfileMatchEntity, config: ConfigEntity |
 			rp: formatDelta(matchRankDelta(match)),
 			map,
 			mode,
+			duration: formatDuration(match.started_at, match.ended_at),
 		},
 	};
 }
