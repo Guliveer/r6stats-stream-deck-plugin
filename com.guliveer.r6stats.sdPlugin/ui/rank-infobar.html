@@ -13,22 +13,80 @@
 
 				<sdpi-item label="Playlist">
 					<select id="playlist" class="pi-input">
+						<option value="all">All playlists</option>
 						<option value="ranked">Flex</option>
 						<option value="ranked-solo">Solo/Duo</option>
 						<option value="legend-division">Legend</option>
 						<option value="any-ranked">Any Ranked</option>
+						<option value="quick-match">Quick match</option>
+						<option value="unranked">Unranked</option>
 					</select>
 				</sdpi-item>
 				<p class="pi-note" id="playlistNote">
-					Ranked splits into Flex and Solo/Duo, and the Legend Division sits above Champion with its own points. Any
-					Ranked alternates every board you are placed on (boards without a record are skipped).
+					The playlist sets the board for the rank and statistic lines. Any Ranked alternates every board you are placed
+					on.
+				</p>
+
+				<p class="pi-note pi-note--lead">
+					The top line shows the rank name. Tick the bottom-line statistics; each keeps its own period.
+				</p>
+				<div id="statList" class="pi-checkbox-list">
+					<div class="pi-order-item">
+						<label class="pi-check">
+							<input id="statKd" type="checkbox" />
+							<span>K/D</span>
+						</label>
+						<select id="kdPeriod" class="pi-input" aria-label="K/D period">
+							<option value="season">Current season</option>
+							<option value="today">Today</option>
+							<option value="6h">Last 6 hours</option>
+							<option value="12h">Last 12 hours</option>
+							<option value="24h">Last 24 hours</option>
+							<option value="7d">Last 7 days</option>
+							<option value="30d">Last 30 days</option>
+						</select>
+					</div>
+					<div class="pi-order-item">
+						<label class="pi-check">
+							<input id="statWinRate" type="checkbox" />
+							<span>Winrate</span>
+						</label>
+						<select id="winRatePeriod" class="pi-input" aria-label="Winrate period">
+							<option value="season">Current season</option>
+							<option value="today">Today</option>
+							<option value="6h">Last 6 hours</option>
+							<option value="12h">Last 12 hours</option>
+							<option value="24h">Last 24 hours</option>
+							<option value="7d">Last 7 days</option>
+							<option value="30d">Last 30 days</option>
+						</select>
+					</div>
+					<div class="pi-order-item">
+						<label class="pi-check">
+							<input id="statRpChange" type="checkbox" />
+							<span>RP gained/lost</span>
+						</label>
+						<select id="rpChangePeriod" class="pi-input" aria-label="RP gained/lost period">
+							<option value="season">Current season</option>
+							<option value="today">Today</option>
+							<option value="6h">Last 6 hours</option>
+							<option value="12h">Last 12 hours</option>
+							<option value="24h">Last 24 hours</option>
+							<option value="7d">Last 7 days</option>
+							<option value="30d">Last 30 days</option>
+						</select>
+					</div>
+				</div>
+				<p class="pi-note">
+					Each line shows its period, for example <code>K/D 1.42 | Season</code>. Two or more ticked cycle every
+					<strong>Rotate every</strong> seconds.
 				</p>
 
 				<div id="rotationSection" hidden>
 					<sdpi-item label="Rotate every">
 						<input id="rotateSeconds" type="number" class="pi-input" min="3" max="60" step="1" placeholder="5" />
 					</sdpi-item>
-					<p class="pi-note">Seconds between the Flex and Solo/Duo ranks (3–60).</p>
+					<p class="pi-note">Seconds between the ranked boards and ticked statistic lines (3–60).</p>
 				</div>
 
 				<div class="pi-fields">
@@ -74,26 +132,7 @@
 					<input id="showIcon" type="checkbox" />
 					<span>Show rank icon</span>
 				</label>
-				<p class="pi-note">Without an RP line the rank name grows and fills the bar.</p>
-
-				<sdpi-item label="Top line">
-					<select id="line1" class="pi-input">
-						<option value="rank">Rank name</option>
-						<option value="rp">RP</option>
-						<option value="none">Hidden</option>
-					</select>
-				</sdpi-item>
-				<sdpi-item label="Second line">
-					<select id="line2" class="pi-input">
-						<option value="rank">Rank name</option>
-						<option value="rp">RP</option>
-						<option value="none">Hidden</option>
-					</select>
-				</sdpi-item>
-				<p class="pi-note">
-					Each line can show the rank name, the RP or nothing. Put RP on the top line and the rank name below for
-					example. A hidden line closes up, so the remaining text is painted larger.
-				</p>
+				<p class="pi-note">Without statistics the rank name fills the bar.</p>
 
 				<sdpi-item label="Alignment">
 					<select id="align" class="pi-input">

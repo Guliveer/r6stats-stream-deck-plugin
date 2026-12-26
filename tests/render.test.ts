@@ -230,6 +230,20 @@ describe("buildKeySvg", () => {
 		expect(keyNeedsScroll(buildKeyView(viewInput()))).toBe(false);
 	});
 
+	it("shrinks every run of a fitText view to fit without scrolling", () => {
+		const view = {
+			label: "PEAK · SOLO/DUO",
+			value: "Champion I",
+			caption: "4,508 RP THIS SEASON",
+			period: "SEASON",
+			tone: "default" as const,
+			style: "label-value" as const,
+			fitText: true,
+		};
+		expect(keyNeedsScroll(view)).toBe(false);
+		expect(buildKeySvg(view)).not.toContain("<clipPath");
+	});
+
 	it("draws a ring with a bottom gap and the preset's bounds", () => {
 		const view = buildKeyView(
 			viewInput({
@@ -396,6 +410,29 @@ describe("buildKeySvg", () => {
 		const svg = buildKeySvg(buildKeyView(viewInput({ settings: settings({ backgroundColor: "#102030" }) })));
 		expect(svg).toContain('fill="#102030"');
 		expect(svg).not.toContain('fill="url(#bg)"');
+	});
+
+	it("draws an icon key with the icon on top and centred lines at the bottom", () => {
+		const svg = buildKeySvg({
+			label: "CURRENT RANK",
+			value: "Gold II",
+			caption: "3,612 RP",
+			period: "SEASON",
+			tone: "default",
+			style: "label-value",
+			fitText: true,
+			icon: { dataUri: "data:image/webp;base64,AAAA" },
+			lines: [
+				{ text: "Gold II", role: "title" },
+				{ text: "3,612 RP", role: "caption" },
+			],
+		});
+		expect(svg).toContain('<image x="33" y="6" width="78" height="78"');
+		expect(svg).toContain('text-anchor="middle"');
+		expect(svg).toContain(">Gold II</text>");
+		expect(svg).toContain(">3,612 RP</text>");
+		// No accent bar behind the icon area.
+		expect(svg).not.toContain('x="22" y="20"');
 	});
 
 	it("wraps the SVG in an image data URL", () => {

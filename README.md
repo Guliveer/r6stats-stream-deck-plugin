@@ -52,12 +52,12 @@ they reuse the player you just selected.
 
 ## What you get
 
-| Action                | What it does                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **R6 Statistic**      | Any of twelve metrics — including the current/peak rank badge or the season's current/peak RP — per key. Three display styles, seven periods and a playlist filter. |
-| **R6 Last Match**     | K/D/A, result, score, RP, map, mode or match duration from your latest match, with optional auto-cycling.                                                           |
-| **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                                                                       |
-| **R6 Rank (Infobar)** | The Neo info bar: current rank artwork and RP, with custom colours, alignment and a second line.                                                                    |
+| Action                | What it does                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **R6 Statistic**      | Any of sixteen metrics — including the current/peak rank (rank icon with rank name and/or RP), the season's current/peak RP, and your most played attacker or defender (operator icon with K/D, winrate and rounds played cycling, plus the playlist label) — per key. Three display styles, seven periods and a playlist filter. |
+| **R6 Last Match**     | K/D/A, result, score, RP, map, mode or match duration from your latest match, with optional auto-cycling.                                                                                                                                                                                                                         |
+| **R6 Profile Link**   | Opens your Stats.CC or Tracker Network profile, with the site logo, your avatar or your rank.                                                                                                                                                                                                                                     |
+| **R6 Rank (Infobar)** | The Neo info bar: rank icon and rank name on top, with ticked K/D, Winrate and RP gained/lost statistics cycling on the bottom line (each shown with its period), plus playlist selection, custom colours and alignment.                                                                                                          |
 
 Also included:
 
@@ -65,7 +65,7 @@ Also included:
   Unranked or all), display style, gauge range, background colour, refresh override, click behaviour and
   an optional player/platform override. **Any Ranked** rotates any statistic between the ranked boards, at
   a per-key interval of 3–60 seconds (5 by default), and every face names the playlist on screen
-  (`24H · FLEX`, `24H · SOLO/DUO`, `24H · LEGEND`; rank keys put it in the Title).
+  (`24H · FLEX`, `24H · S/D`, `24H · LEGEND`; rank keys show the board in their label).
 - **Gauge ring:** any single-number metric on a ring, against the last 7 days, 30 days, the season, all
   time or your own minimum and maximum.
 - **Restrained motion:** gauge sweeps, counting values and a one-frame change tint. **Full**, **Subtle**

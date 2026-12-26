@@ -84,6 +84,31 @@ export interface RankEntity {
 	tier?: string;
 }
 
+/** One playable operator from `GET /v2/config`. */
+export interface OperatorEntity {
+	slug: string;
+	display: LocalizedString;
+	color: string;
+	ctu: string;
+	/** `attacker` or `defender`, keyed in `operator_sides`. */
+	side: string;
+	position: string;
+	difficulty: string;
+	playstyles: string[];
+}
+
+/** One operator's record from `GET /v2/profiles/{profile_id}/operators`. */
+export interface ProfileOperatorStatsEntity {
+	operator: string;
+	rounds_played: number;
+	wins: number;
+	losses: number;
+	kills: number;
+	deaths: number;
+	headshots: number;
+	assists: number;
+}
+
 /** `GET /v2/config` — reference data every other payload refers to by slug. */
 export interface ConfigEntity {
 	constants: {
@@ -94,6 +119,8 @@ export interface ConfigEntity {
 	platforms: Record<string, PlatformEntity>;
 	platform_families?: Record<string, PlatformFamilyEntity>;
 	ranks?: Record<string, RankEntity>;
+	/** Operator catalogue, keyed by slug; absent from older cached fixtures. */
+	operators?: Record<string, OperatorEntity>;
 	playlists: Record<string, PlaylistEntity>;
 	profile_match_outcomes?: Record<string, { slug: string; display: string }>;
 	modes: Record<string, ModeEntity>;

@@ -4,6 +4,7 @@ import type {
 	ConfigEntity,
 	FullProfileEntity,
 	ProfileMatchEntity,
+	ProfileOperatorStatsEntity,
 	ProfileSummaryEntity,
 	SearchProfileEntity,
 } from "../api/types";
@@ -13,6 +14,7 @@ import type { GaugePreset, NormalizedGlobalSettings, MetricId, PeriodId, Playlis
 import { aggregateHeadshots, type HeadshotTotals } from "./aggregate";
 import { metricBounds, type MetricBounds } from "./extremes";
 import { computeMetric, type MetricResult } from "./metrics";
+import { mergeOperatorRecords, topOperator, type OperatorSide, type TopOperator } from "./operators";
 import { currentSeason, isRpTracked, playlistSlugs } from "./playlists";
 import { currentRankFrom, peakRankFrom, type CurrentRank, type PeakRank } from "./ranks";
 import { resolveRangeWindow, resolveWindow, type TimeWindow } from "./periods";
@@ -117,7 +119,7 @@ export class StatisticsService {
 
 		// Existing entries must obey the new cadence too. Prefix overrides also
 		// apply to requests that were already in flight when the policy changed.
-		for (const prefix of ["summary:", "matches:", "lastmatch:"]) {
+		for (const prefix of ["summary:", "matches:", "lastmatch:", "operators:"]) {
 			this.cache.setTtlForPrefix(prefix, nextTtlMs);
 		}
 		this.cache.setTtlForPrefix("profile:", Math.min(PROFILE_TTL_MS, nextTtlMs));
@@ -135,6 +137,7 @@ export class StatisticsService {
 		this.cache.invalidate(`summary:${profileId}:`);
 		this.cache.invalidate(`matches:${profileId}:`);
 		this.cache.invalidate(`lastmatch:${profileId}:`);
+		this.cache.invalidate(`operators:${profileId}:`);
 		this.cache.invalidate(`profile:${profileId}`);
 	}
 
@@ -301,6 +304,40 @@ export class StatisticsService {
 	}
 
 	/** Profile search, used by the property inspector. */
+	/**
+	 * Per-operator record of the current season on one playlist slug. Shared by the
+	 * attack and defence keys so both read from the same cached request.
+	 */
+	private async getProfileOperators(
+		profileId: string,
+		season: string | undefined,
+		playlist: string | undefined,
+	): Promise<ProfileOperatorStatsEntity[]> {
+		const key = `operators:${profileId}:${season ?? "*"}:${playlist ?? "*"}`;
+		return this.cache.getOrLoad(key, this.cacheTtlMs, () =>
+			this.client.getProfileOperators({ profileId, season, playlist }),
+		);
+	}
+
+	/**
+	 * Most played operator on one side this season. The playlist filter selects the
+	 * board; Any Ranked and All playlists combine every board they cover, so the
+	 * operator with the most rounds across them wins.
+	 */
+	async getTopOperator(
+		profileId: string,
+		side: OperatorSide,
+		playlist: PlaylistFilter = "ranked",
+	): Promise<TopOperator | null> {
+		const config = await this.getConfig();
+		const season = config.constants.slugs.current_season;
+		const slugs = playlistSlugs(playlist, config);
+		const lists = await Promise.all(
+			(slugs.length > 0 ? slugs : [undefined]).map((slug) => this.getProfileOperators(profileId, season, slug)),
+		);
+		return topOperator(mergeOperatorRecords(lists.flat()), config, side);
+	}
+
 	/**
 	 * Gauge ends: the metric's daily minimum and maximum inside the chosen preset.
 	 * The preset is independent of the key's displayed period, so a 24-hour key can

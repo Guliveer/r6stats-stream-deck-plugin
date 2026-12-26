@@ -3,6 +3,7 @@ import type {
 	ConfigEntity,
 	FullProfileEntity,
 	ProfileMatchEntity,
+	ProfileOperatorStatsEntity,
 	ProfileSummaryEntity,
 	RateLimitInfo,
 	SearchProfileEntity,
@@ -111,6 +112,35 @@ export function parseSearchResults(payload: unknown): SearchProfileEntity[] {
 	return results;
 }
 
+/**
+ * `GET /v2/profiles/{profile_id}/operators`. Rows without an operator slug are
+ * dropped; missing counters count as zero so one omitted field cannot break a key.
+ */
+export function parseOperators(payload: unknown): ProfileOperatorStatsEntity[] {
+	const rows = requireArray(payload, "operators");
+	const operators: ProfileOperatorStatsEntity[] = [];
+	for (const row of rows) {
+		if (typeof row !== "object" || row === null) continue;
+		const record = row as Record<string, unknown>;
+		if (typeof record.operator !== "string" || record.operator.length === 0) continue;
+		const counter = (key: string): number => {
+			const value = Number(record[key]);
+			return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+		};
+		operators.push({
+			operator: record.operator,
+			rounds_played: counter("rounds_played"),
+			wins: counter("wins"),
+			losses: counter("losses"),
+			kills: counter("kills"),
+			deaths: counter("deaths"),
+			headshots: counter("headshots"),
+			assists: counter("assists"),
+		});
+	}
+	return operators;
+}
+
 /** `GET /v2/profiles/{profile_id}` */
 export function parseProfile(payload: unknown): FullProfileEntity {
 	const profile = asRecord(payload, "profile");
@@ -147,6 +177,7 @@ export const responseValidators = {
 	config: parseConfig,
 	summary: parseSummary,
 	matches: parseMatches,
+	operators: parseOperators,
 	search: parseSearchResults,
 	profile: parseProfile,
 };

@@ -24,6 +24,7 @@ describe("normalizeKeySettings", () => {
 			rotateSeconds: 5,
 			refreshInterval: 0,
 			displayStyle: "label-value",
+			rankDisplay: "both",
 			backgroundColor: "",
 			pressCycle: false,
 			cycleFields: [],
@@ -54,6 +55,7 @@ describe("normalizeKeySettings", () => {
 			rotateSeconds: 5,
 			refreshInterval: 60,
 			displayStyle: "gauge",
+			rankDisplay: "both",
 			backgroundColor: "",
 			pressCycle: false,
 			cycleFields: [],
@@ -91,6 +93,13 @@ describe("normalizeKeySettings", () => {
 
 	it("maps the removed compact style to the default", () => {
 		expect(normalizeKeySettings({ displayStyle: "compact" as never }).displayStyle).toBe("label-value");
+	});
+
+	it("keeps a valid rank display and falls back on unknown ones", () => {
+		expect(normalizeKeySettings({ rankDisplay: "badge" }).rankDisplay).toBe("badge");
+		expect(normalizeKeySettings({ rankDisplay: "rank" }).rankDisplay).toBe("rank");
+		expect(normalizeKeySettings({ rankDisplay: "rp" }).rankDisplay).toBe("rp");
+		expect(normalizeKeySettings({ rankDisplay: "nope" as never }).rankDisplay).toBe("both");
 	});
 
 	it("keeps the press-cycle selection in the documented order", () => {

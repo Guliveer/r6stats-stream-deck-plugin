@@ -2,6 +2,7 @@ import { describeApiError, StatsApiError } from "./errors";
 import {
 	parseConfig,
 	parseMatches,
+	parseOperators,
 	parseProfile,
 	parseRateLimitHeaders,
 	parseSearchResults,
@@ -11,6 +12,7 @@ import type {
 	ConfigEntity,
 	FullProfileEntity,
 	ProfileMatchEntity,
+	ProfileOperatorStatsEntity,
 	ProfileSummaryEntity,
 	RateLimitInfo,
 	SearchProfileEntity,
@@ -173,6 +175,21 @@ export class StatsApiClient {
 			return { matches: parseMatches(payload), rawCount: 0 };
 		}
 		return { matches: parseMatches(payload), rawCount: payload.length };
+	}
+
+	/**
+	 * `GET /v2/profiles/{profile_id}/operators` — per-operator round records,
+	 * optionally scoped to one season and playlist.
+	 */
+	async getProfileOperators(params: {
+		profileId: string;
+		season?: string;
+		playlist?: string;
+	}): Promise<ProfileOperatorStatsEntity[]> {
+		const payload = await this.request(`/v2/profiles/${encodeURIComponent(params.profileId)}/operators`, {
+			query: { season: params.season, playlist: params.playlist },
+		});
+		return parseOperators(payload);
 	}
 
 	private buildUrl(path: string, query?: Record<string, QueryValue>): string {

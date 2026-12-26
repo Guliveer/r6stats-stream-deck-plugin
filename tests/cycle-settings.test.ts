@@ -31,7 +31,9 @@ describe("nextCycleValue", () => {
 		expect(nextCycleValue("metric", "kd")).toBe("rp-change");
 		expect(nextCycleValue("metric", "headshot-percentage")).toBe("rank");
 		expect(nextCycleValue("metric", "peak-rank")).toBe("current-rp");
-		expect(nextCycleValue("metric", "peak-rp")).toBe("kd");
+		expect(nextCycleValue("metric", "peak-rp")).toBe("attack-operator");
+		expect(nextCycleValue("metric", "attack-operator")).toBe("defense-operator");
+		expect(nextCycleValue("metric", "defense-operator")).toBe("kd");
 		expect(nextCycleValue("period", "24h")).toBe("today");
 		expect(nextCycleValue("displayStyle", "label-value")).toBe("gauge");
 		expect(nextCycleValue("displayStyle", "gauge")).toBe("value");

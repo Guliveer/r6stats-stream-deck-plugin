@@ -18,6 +18,8 @@ export const METRIC_IDS = [
 	"peak-rank",
 	"current-rp",
 	"peak-rp",
+	"attack-operator",
+	"defense-operator",
 ] as const;
 
 export type MetricId = (typeof METRIC_IDS)[number];
@@ -37,6 +39,8 @@ export const METRIC_LABELS: Record<MetricId, string> = {
 	"peak-rank": "PEAK",
 	"current-rp": "CURRENT RP",
 	"peak-rp": "PEAK RP",
+	"attack-operator": "ATTACK OP",
+	"defense-operator": "DEFENCE OP",
 };
 
 export const METRIC_DESCRIPTIONS: Record<MetricId, string> = {
@@ -52,13 +56,17 @@ export const METRIC_DESCRIPTIONS: Record<MetricId, string> = {
 	matches: "Matches won, lost, abandoned or drawn in the period.",
 	"headshot-percentage":
 		"Headshot kills divided by kills across the matches in the period. Unavailable when the match history needed for the period exceeds the plugin's paging limit.",
-	rank: "Current-season rank: the key shows the rank badge and writes the rank name with its RP into the Title.",
+	rank: "Current-season rank: the key always paints the rank icon at the top, and the rank name and/or its RP at the bottom; the Display menu picks the text.",
 	"peak-rank":
-		"Peak rank reached in the current season: the key shows that rank's badge and writes its name with the peak RP into the Title.",
+		"Peak rank reached in the current season: the key always paints the rank icon at the top, and that rank's name and/or its peak RP at the bottom; the Display menu picks the text.",
 	"current-rp":
 		"Rank points of the current-season rank on the selected board: the same record as Current rank, shown as the number instead of the badge.",
 	"peak-rp":
 		"Highest rank points reached this season on the selected board: the same record as Peak rank, shown as the number instead of the badge.",
+	"attack-operator":
+		"Most played attacker this season on the selected playlist, by rounds played. The key shows the operator icon with their K/D, winrate and rounds played cycling, and the playlist label.",
+	"defense-operator":
+		"Most played defender this season on the selected playlist, by rounds played. The key shows the operator icon with their K/D, winrate and rounds played cycling, and the playlist label.",
 };
 
 export const PERIOD_IDS = ["6h", "12h", "24h", "today", "7d", "30d", "season"] as const;
@@ -138,6 +146,18 @@ export const DISPLAY_STYLE_NAMES: Record<DisplayStyle, string> = {
 	gauge: "Gauge ring",
 };
 
+/** What a rank key paints: the bundled badge, the rank name, its RP, or both. */
+export const RANK_DISPLAYS = ["badge", "both", "rank", "rp"] as const;
+
+export type RankDisplay = (typeof RANK_DISPLAYS)[number];
+
+export const RANK_DISPLAY_NAMES: Record<RankDisplay, string> = {
+	badge: "Icon only",
+	both: "Icon + rank + RP",
+	rank: "Icon + rank name",
+	rp: "Icon + RP points",
+};
+
 /** Where the gauge's minimum and maximum come from. */
 export const GAUGE_RANGES = ["week", "month", "season", "all-time", "manual"] as const;
 
@@ -206,6 +226,8 @@ export type KeySettings = {
 	/** Seconds; 0 or absent means "use the plugin-wide interval". */
 	refreshInterval?: number;
 	displayStyle?: DisplayStyle;
+	/** Rank keys only: the rank name, its RP, or both inside the key. */
+	rankDisplay?: RankDisplay;
 	/** Optional key background colour; empty keeps the default dark gradient. */
 	backgroundColor?: string;
 	/** Pressing the key advances the selected settings instead of only refreshing. */
@@ -278,6 +300,8 @@ export interface NormalizedKeySettings extends PlayerOverride {
 	rotateSeconds: number;
 	refreshInterval: number;
 	displayStyle: DisplayStyle;
+	/** Rank keys only: the rank name, its RP, or both inside the key. */
+	rankDisplay: RankDisplay;
 	/** `""` means the default dark gradient. */
 	backgroundColor: string;
 	pressCycle: boolean;
@@ -308,6 +332,7 @@ export const DEFAULT_KEY_SETTINGS: NormalizedKeySettings = {
 	rotateSeconds: DEFAULT_ROTATE_SECONDS,
 	refreshInterval: 0,
 	displayStyle: "label-value",
+	rankDisplay: "both",
 	backgroundColor: "",
 	pressCycle: false,
 	cycleFields: [],

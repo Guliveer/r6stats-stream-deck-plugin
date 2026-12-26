@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { infobarGeometry } from "../src/render/infobar-layout";
-import { buildRankPresentation } from "../src/render/rank-feedback";
+import { buildRankPresentation, formatStatLine } from "../src/render/rank-feedback";
 import { DEFAULT_RANK_SETTINGS, normalizeRankSettings } from "../src/settings/rank-settings";
 import type { CurrentRank } from "../src/statistics/ranks";
 
@@ -26,14 +26,14 @@ function feedbackOf(result: { feedback: Record<string, unknown> }): Feedback {
 }
 
 describe("buildRankPresentation", () => {
-	it("renders the current rank with the current artwork and RP", () => {
+	it("renders the current rank on the top line with the current artwork", () => {
 		const result = buildRankPresentation({ settings: settings(), state: "ready", rank: RANK });
 		const feedback = feedbackOf(result);
 		expect(feedback.title?.value).toBe("Gold II");
-		expect(feedback.subtitle?.value).toBe("Flex · 3,250 RP");
+		expect(feedback.subtitle).toBeUndefined();
 		expect(feedback.icon?.value).toBe("imgs/ranks/v7-gold-ii.webp");
 		expect(result.layout.showIcon).toBe(true);
-		expect(result.layout.hasSubtitle).toBe(true);
+		expect(result.layout.hasSubtitle).toBe(false);
 	});
 
 	it("always uses the current artwork, even for legacy champion slugs", () => {
@@ -83,24 +83,58 @@ describe("buildRankPresentation", () => {
 		expect(feedbackOf(result).icon).toBeUndefined();
 	});
 
-	it("names the ranked board before the points", () => {
-		expect(
-			feedbackOf(buildRankPresentation({ settings: settings(), state: "ready", rank: RANK })).subtitle?.value,
-		).toBe("Flex · 3,250 RP");
-
-		const solo = buildRankPresentation({ settings: settings(), state: "ready", rank: { ...RANK, board: "solo" } });
-		expect(feedbackOf(solo).subtitle?.value).toBe("S/D · 3,250 RP");
+	it("shows one statistic line under the rank name", () => {
+		const result = buildRankPresentation({
+			settings: settings(),
+			state: "ready",
+			rank: RANK,
+			statLine: "K/D 1.42",
+		});
+		const feedback = feedbackOf(result);
+		expect(feedback.title?.value).toBe("Gold II");
+		expect(feedback.subtitle?.value).toBe("K/D 1.42");
+		expect(result.layout.hasSubtitle).toBe(true);
+		expect(feedback.icon?.value).toBe("imgs/ranks/v7-gold-ii.webp");
 	});
 
-	it("grows the rank name when there is no second line", () => {
-		const hidden = buildRankPresentation({ settings: settings({ line2: "none" }), state: "ready", rank: RANK });
-		const shown = buildRankPresentation({ settings: settings(), state: "ready", rank: RANK });
-		const hiddenSize = infobarGeometry(hidden.layout).title.fontSize;
-		const shownSize = infobarGeometry(shown.layout).title.fontSize;
-		expect(hidden.layout.hasSubtitle).toBe(false);
-		expect(hiddenSize).toBeGreaterThan(shownSize);
-		expect((feedbackOf(hidden).title?.font as { size: number }).size).toBe(hiddenSize);
-		expect(feedbackOf(hidden).subtitle).toBeUndefined();
+	it("grows the rank name when there is no statistic line", () => {
+		const bare = buildRankPresentation({ settings: settings(), state: "ready", rank: RANK });
+		const withLine = buildRankPresentation({
+			settings: settings(),
+			state: "ready",
+			rank: RANK,
+			statLine: "RP +124",
+		});
+		const bareSize = infobarGeometry(bare.layout).title.fontSize;
+		const lineSize = infobarGeometry(withLine.layout).title.fontSize;
+		expect(bare.layout.hasSubtitle).toBe(false);
+		expect(bareSize).toBeGreaterThan(lineSize);
+		expect((feedbackOf(bare).title?.font as { size: number }).size).toBe(bareSize);
+		expect(feedbackOf(bare).subtitle).toBeUndefined();
+	});
+
+	it("keeps the rank icon independent of the statistic line", () => {
+		const shown = feedbackOf(
+			buildRankPresentation({
+				settings: settings({ showIcon: true }),
+				state: "ready",
+				rank: RANK,
+				statLine: "RP +124",
+			}),
+		);
+		expect(shown.title?.value).toBe("Gold II");
+		expect(shown.subtitle?.value).toBe("RP +124");
+		expect(shown.icon?.value).toBe("imgs/ranks/v7-gold-ii.webp");
+
+		const hidden = feedbackOf(
+			buildRankPresentation({
+				settings: settings({ showIcon: false }),
+				state: "ready",
+				rank: RANK,
+				statLine: "RP +124",
+			}),
+		);
+		expect(hidden.icon).toBeUndefined();
 	});
 
 	it("moves the text block with the offsets", () => {
@@ -108,8 +142,14 @@ describe("buildRankPresentation", () => {
 			settings: settings({ titleOffsetX: 20, titleOffsetY: 16 }),
 			state: "ready",
 			rank: RANK,
+			statLine: "K/D 1.42",
 		});
-		const base = buildRankPresentation({ settings: settings(), state: "ready", rank: RANK });
+		const base = buildRankPresentation({
+			settings: settings(),
+			state: "ready",
+			rank: RANK,
+			statLine: "K/D 1.42",
+		});
 		const movedGeometry = infobarGeometry(moved.layout);
 		const baseGeometry = infobarGeometry(base.layout);
 		expect(movedGeometry.x).toBeGreaterThan(baseGeometry.x);
@@ -123,7 +163,7 @@ describe("buildRankPresentation", () => {
 		const rank: CurrentRank = { ...RANK, slug: undefined, display: "No Rank", tier: "unranked", points: null };
 		const feedback = feedbackOf(buildRankPresentation({ settings: settings(), state: "ready", rank }));
 		expect(feedback.title?.value).toBe("No Rank");
-		expect(feedback.subtitle?.value).toBe("Place this season");
+		expect(feedback.subtitle).toBeUndefined();
 		expect(feedback.icon?.value).toBe("imgs/ranks/v7-unranked.webp");
 	});
 
@@ -148,43 +188,30 @@ describe("buildRankPresentation", () => {
 				settings: settings({ align: "right" }),
 				state: "ready",
 				rank: RANK,
+				statLine: "K/D 1.42",
 			}),
 		);
 		expect(feedback.title?.alignment).toBe("right");
 		expect(feedback.subtitle?.alignment).toBe("right");
 	});
 
-	it("moves the content between lines as configured", () => {
-		const result = buildRankPresentation({
-			settings: settings({ line1: "rp", line2: "rank" }),
-			state: "ready",
-			rank: RANK,
-		});
-		const feedback = feedbackOf(result);
-		expect(feedback.title?.value).toBe("Flex · 3,250 RP");
-		expect(feedback.subtitle?.value).toBe("Gold II");
-	});
-
-	it("ignores a third line left over from older settings", () => {
-		const result = buildRankPresentation({
-			settings: settings({ line2: "none", line3: "rp" } as never),
-			state: "ready",
-			rank: RANK,
-		});
-		expect(feedbackOf(result).title?.value).toBe("Gold II");
-		expect(feedbackOf(result).subtitle).toBeUndefined();
-		expect(result.layout.hasSubtitle).toBe(false);
-	});
-
-	it("shows the rank when every line is hidden", () => {
-		const feedback = feedbackOf(
-			buildRankPresentation({
-				settings: settings({ line1: "none", line2: "none" }),
-				state: "ready",
-				rank: RANK,
-			}),
+	it("formats statistic lines with their period and explains missing data", () => {
+		expect(formatStatLine("kd", { ok: true, value: { kind: "ratio", value: 1.42, deaths: 12 } }, "season")).toBe(
+			"K/D 1.42 | Season",
 		);
-		expect(feedback.title?.value).toBe("Gold II");
-		expect(feedback.subtitle).toBeUndefined();
+		expect(formatStatLine("win-rate", { ok: true, value: { kind: "percent", value: 60 } }, "7d")).toBe(
+			"Winrate 60.0% | 7D",
+		);
+		expect(formatStatLine("rp-change", { ok: true, value: { kind: "delta", value: 150 } }, "7d")).toBe(
+			"RP Gained: +150 | 7D",
+		);
+		expect(formatStatLine("rp-change", { ok: true, value: { kind: "delta", value: -120 } }, "24h")).toBe(
+			"RP Lost: -120 | 24H",
+		);
+		expect(formatStatLine("rp-change", { ok: true, value: { kind: "delta", value: 0 } }, "season")).toBe(
+			"RP 0 | Season",
+		);
+		expect(formatStatLine("kd", { ok: false, reason: "no-data" }, "season")).toBe("K/D — | Season");
+		expect(formatStatLine("rp-change", { ok: false, reason: "unsupported-playlist" }, "24h")).toBe("RP N/A | 24H");
 	});
 });

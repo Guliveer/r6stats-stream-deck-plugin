@@ -13,12 +13,13 @@ import type { JsonValue } from "@elgato/utils";
 import type { StatsApiClient } from "../api/client";
 import { apiErrorLogMessage, isStatsApiError, type ApiErrorKind } from "../api/errors";
 import { bundledIconDataUri } from "../render/bundled-icons";
-import { formatCount } from "../render/format";
+import { formatCount, formatPercent } from "../render/format";
+import { operatorIcon } from "../render/operator-icons";
 import { toImageDataUrl, buildKeySvg } from "../render/key-image";
 import { KeyAnimator } from "../render/animation";
 import { planTransition } from "../render/motion";
 import { nextScrollPhase, scrollFrame, scrollable } from "../render/scroll";
-import { buildKeyView, type KeyErrorInfo, type KeyView } from "../render/view";
+import { buildKeyView, type KeyErrorInfo, type KeyLine, type KeyView } from "../render/view";
 import {
 	effectiveRefreshSeconds,
 	effectiveTarget,
@@ -43,6 +44,7 @@ import {
 	type PlaylistFilter,
 } from "../settings/types";
 import { cycledSettings } from "../settings/cycle-settings";
+import { operatorKd, type OperatorSide, type TopOperator } from "../statistics/operators";
 import {
 	rankIconRelativePath,
 	rankRotation,
@@ -59,10 +61,13 @@ import { parsePiRequest } from "./pi-messages";
 const RANK_METRICS: readonly MetricId[] = ["rank", "peak-rank"];
 /** Season points of the same records the rank badges read, shown as plain numbers. */
 const RP_METRICS: readonly MetricId[] = ["current-rp", "peak-rp"];
+/** Most played operator per side, read from the per-operator endpoint. */
+const OPERATOR_METRICS: readonly MetricId[] = ["attack-operator", "defense-operator"];
+/** Bundled badge used when the player is unplaced or the rank has no artwork. */
 const UNRANKED_ARTWORK = "imgs/ranks/v7-unranked.webp";
 
 /** Short board names used as the caption of a rotating value. */
-const BOARD_CAPTIONS: Record<RankBoard, string> = { flex: "FLEX", solo: "SOLO/DUO", legend: "LEGEND" };
+const BOARD_CAPTIONS: Record<RankBoard, string> = { flex: "FLEX", solo: "S/D", legend: "LEGEND" };
 /** Even shorter names for the gauge ring's corner, where the caption line is gone. */
 const BOARD_CORNERS: Record<RankBoard, string> = { flex: "FLEX", solo: "S/D", legend: "LEGEND" };
 
@@ -82,6 +87,14 @@ function isRankMetric(metric: MetricId): boolean {
 
 function isRpMetric(metric: MetricId): boolean {
 	return RP_METRICS.includes(metric);
+}
+
+function isOperatorMetric(metric: MetricId): boolean {
+	return OPERATOR_METRICS.includes(metric);
+}
+
+function operatorSide(metric: MetricId): OperatorSide {
+	return metric === "attack-operator" ? "attacker" : "defender";
 }
 
 function isPeakMetric(metric: MetricId): boolean {
@@ -104,8 +117,28 @@ function peakSlide(rank: PeakRank): RankSlide {
 	return { board: rank.board, slug: rank.slug, display: rank.display, points: rank.points };
 }
 
-/** One face of an Any Ranked key: a board's rank record, or a board's statistic value. */
-type RotationSlide = { kind: "rank"; slide: RankSlide } | { kind: "metric"; view: KeyView };
+/** Statistics a most-played-operator key shows one at a time. */
+const OPERATOR_STATS = ["kd", "win-rate", "rounds"] as const;
+type OperatorStat = (typeof OPERATOR_STATS)[number];
+
+/** Playlist labels on an operator key: the ranked boards use their short board names. */
+const OPERATOR_PLAYLIST_LABELS: Partial<Record<PlaylistFilter, string>> = {
+	ranked: "FLEX",
+	"ranked-solo": "S/D",
+	"legend-division": "LEGEND",
+};
+
+/** Label under the operator statistic: the board on Any Ranked, else the playlist. */
+function operatorLabel(playlist: PlaylistFilter, board: RankBoard | undefined): string {
+	if (playlist === "any-ranked" && board) return BOARD_CAPTIONS[board];
+	return OPERATOR_PLAYLIST_LABELS[playlist] ?? (PLAYLIST_CAPTIONS[playlist] || "RANKED");
+}
+
+/** One face of a rotating key: a board's rank, a statistic value or one operator statistic. */
+type RotationSlide =
+	| { kind: "rank"; slide: RankSlide }
+	| { kind: "metric"; view: KeyView }
+	| { kind: "operator"; metric: MetricId; top: TopOperator | null; stat: OperatorStat; label: string };
 
 /** Caption under an RP number: on Any Ranked the board it came from, else the playlist. */
 function rpCaption(playlist: PlaylistFilter, slide: RankSlide): string {
@@ -128,7 +161,7 @@ function boardCaption(settings: NormalizedKeySettings, playlist: PlaylistFilter)
 	return board ? `${PERIOD_LABELS[settings.period]} · ${BOARD_CAPTIONS[board]}` : undefined;
 }
 
-/** Board of a rotating statistic for the gauge corner, where `SOLO/DUO` is too wide. */
+/** Board of a rotating statistic for the gauge corner. */
 function boardCorner(playlist: PlaylistFilter): string | undefined {
 	const board = PLAYLIST_BOARDS[playlist];
 	return board ? BOARD_CORNERS[board] : undefined;
@@ -176,9 +209,112 @@ interface RenderOutcome {
 	retryAfterSeconds?: number;
 }
 
-/** Rank keys always carry both halves of the story: the rank and its RP. */
-function rankTitle(display: string, points: number | null): string {
-	return points === null ? display : `${display} · ${formatCount(points)} RP`;
+/** Text lines under the rank icon: the rank name and/or its RP. */
+function rankLines(settings: NormalizedKeySettings, slide: RankSlide): KeyLine[] {
+	const points = slide.points;
+	const rp = points === null ? "No rank" : `${formatCount(points)} RP`;
+	const board = boardName(settings.playlist, slide.board);
+	const rpLine = board ? `${board} · ${rp}` : rp;
+	switch (settings.rankDisplay) {
+		case "badge":
+			return [];
+		case "rank":
+			return board
+				? [
+						{ text: slide.display, role: "title" },
+						{ text: board, role: "caption" },
+					]
+				: [{ text: slide.display, role: "title" }];
+		case "rp":
+			return [{ text: rpLine, role: "title" }];
+		case "both":
+		default:
+			return [
+				{ text: slide.display, role: "title" },
+				{ text: rpLine, role: "caption" },
+			];
+	}
+}
+
+/**
+ * View of a rank key: the rank icon is always at the top centre, with the rank
+ * name and/or RP at the bottom centre. Every run shrinks to fit the key.
+ */
+function rankView(metric: MetricId, settings: NormalizedKeySettings, slide: RankSlide): KeyView {
+	const peak = metric === "peak-rank";
+	const artwork = bundledIconDataUri(rankIconRelativePath(slide.slug, "new") ?? UNRANKED_ARTWORK);
+	// A gauge saved for another statistic falls back to the plain label layout.
+	const style = settings.displayStyle === "value" ? "value" : "label-value";
+	const points = slide.points;
+	return {
+		label: peak ? "PEAK RANK" : "CURRENT RANK",
+		value: slide.display,
+		caption: points === null ? "No rank" : `${formatCount(points)} RP`,
+		period: "SEASON",
+		tone: slide.slug ? "default" : "muted",
+		style,
+		backgroundColor: settings.backgroundColor,
+		fitText: true,
+		...(artwork ? { icon: { dataUri: artwork } } : {}),
+		lines: rankLines(settings, slide),
+	};
+}
+
+/** Round win rate of an operator record, as a percentage. */
+function operatorWinRate(top: TopOperator): number {
+	return top.roundsPlayed > 0 ? (top.wins / top.roundsPlayed) * 100 : 0;
+}
+
+/** Text of one operator statistic: K/D, winrate or rounds played. */
+function operatorStatText(top: TopOperator, stat: OperatorStat): string {
+	const kd = top.deaths === 0 ? formatCount(top.kills) : operatorKd(top).toFixed(2);
+	switch (stat) {
+		case "kd":
+			return `K/D ${kd}`;
+		case "win-rate":
+			return `Winrate ${formatPercent(operatorWinRate(top))}`;
+		case "rounds":
+			return `Rounds ${formatCount(top.roundsPlayed)}`;
+	}
+}
+
+/** Text lines under the operator icon: one statistic, with the playlist label below it. */
+function operatorLines(top: TopOperator | null, stat: OperatorStat, label: string): KeyLine[] {
+	if (!top) return [{ text: "No operator", role: "caption" }];
+	return [
+		{ text: operatorStatText(top, stat), role: "title" },
+		{ text: label, role: "caption" },
+	];
+}
+
+/**
+ * View of a most-played-operator key: the operator icon is at the top centre,
+ * with one statistic and the playlist label at the bottom centre.
+ */
+function operatorView(
+	metric: MetricId,
+	settings: NormalizedKeySettings,
+	top: TopOperator | null,
+	stat: OperatorStat,
+	label: string,
+): KeyView {
+	const side = operatorSide(metric);
+	// A gauge saved for another statistic falls back to the plain label layout.
+	const style = settings.displayStyle === "value" ? ("value" as const) : ("label-value" as const);
+	const icon = top ? operatorIcon(top.operator) : undefined;
+	const lines = operatorLines(top, stat, label);
+	return {
+		label: side === "attacker" ? "ATTACK OP" : "DEFENCE OP",
+		value: top ? operatorStatText(top, stat) : "—",
+		caption: top ? label : "No operator",
+		period: "SEASON",
+		tone: top ? "default" : "muted",
+		style,
+		backgroundColor: settings.backgroundColor,
+		fitText: true,
+		...(icon ? { icon: { vector: icon } } : {}),
+		lines,
+	};
 }
 
 export interface R6StatisticActionOptions {
@@ -426,6 +562,11 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 				return { ok: true };
 			}
 
+			if (isOperatorMetric(settings.metric)) {
+				await this.renderOperator(runtime, settings.metric, target.profileId, generation);
+				return { ok: true };
+			}
+
 			// Any other metric owns the key image only: a rank title would go stale.
 			this.resetRotation(runtime);
 			await this.clearTitle(runtime);
@@ -493,8 +634,8 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		const first = slides[0];
 		if (!first) return;
 
-		// A rank badge is a bitmap, not an SVG frame: stop any value flipbook and
-		// forget the old view so switching boards does not animate from stale data.
+		// A rank face is a complete icon key: stop any value flipbook and forget the
+		// old view so switching boards does not animate from stale data.
 		runtime.animator.cancel();
 		runtime.displayed = undefined;
 		runtime.rotationSlides = slides.map((slide) => ({ kind: "rank" as const, slide }));
@@ -562,58 +703,81 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 		}));
 	}
 
-	/** Paints one board's rank badge, or its RP number, onto the key. */
+	/** Paints one board's rank icon and its rank name and/or RP onto the key. */
 	private async paintRank(runtime: ActionRuntime, metric: MetricId, slide: RankSlide): Promise<void> {
 		const settings = runtime.settings;
-		if (isRpMetric(metric)) {
-			// A number has no use for a stale rank title from an earlier metric.
-			await this.clearTitle(runtime);
-			const points = slide.points;
-			const view: KeyView = {
-				label: METRIC_LABELS[metric],
-				value: points === null ? "—" : formatCount(points),
-				caption: points === null ? "No rank" : rpCaption(settings.playlist, slide),
-				period: "SEASON",
-				tone: points === null ? "muted" : "default",
-				style: settings.displayStyle,
-				backgroundColor: settings.backgroundColor,
-			};
-			if (points !== null) view.numeric = { value: points, kind: "count" };
-			await this.show(runtime, view);
+		if (isRankMetric(metric)) {
+			// The plugin used to write the rank into the Title; clear it so old text
+			// cannot overflow the key, then paint the fitted key image itself.
+			await this.paintTitle(runtime, "");
+			await this.show(runtime, rankView(metric, settings, slide));
 			return;
 		}
 
-		// A rank badge is only artwork: the Title is the one place that can say which
-		// ladder the badge belongs to while Any Ranked flips the boards.
-		const board = boardName(settings.playlist, slide.board);
-		const artwork = bundledIconDataUri(rankIconRelativePath(slide.slug) ?? UNRANKED_ARTWORK);
-		if (artwork) {
-			this.stopScroll(runtime);
-			if (runtime.lastImage !== artwork) {
-				runtime.lastImage = artwork;
-				try {
-					await runtime.action.setImage(artwork);
-				} catch (error) {
-					streamDeck.logger.debug(
-						`Could not set the rank artwork: ${error instanceof Error ? error.message : "unknown"}`,
-					);
-				}
-			}
+		// A number has no use for a stale rank title from an earlier metric.
+		await this.clearTitle(runtime);
+		const points = slide.points;
+		const view: KeyView = {
+			label: METRIC_LABELS[metric],
+			value: points === null ? "—" : formatCount(points),
+			caption: points === null ? "No rank" : rpCaption(settings.playlist, slide),
+			period: "SEASON",
+			tone: points === null ? "muted" : "default",
+			style: settings.displayStyle,
+			backgroundColor: settings.backgroundColor,
+		};
+		if (points !== null) view.numeric = { value: points, kind: "count" };
+		await this.show(runtime, view);
+	}
+
+	/**
+	 * Paints the most played operator of one side for the current season. The key
+	 * cycles through K/D, winrate and rounds played; Any Ranked also reads every
+	 * ranked playlist and repeats the cycle for each board it has data for.
+	 */
+	private async renderOperator(
+		runtime: ActionRuntime,
+		metric: MetricId,
+		profileId: string,
+		generation: number,
+	): Promise<void> {
+		const settings = runtime.settings;
+		this.stopRotation(runtime);
+		await this.clearTitle(runtime);
+		const side = operatorSide(metric);
+		let entries: { top: TopOperator | null; label: string }[];
+		if (settings.playlist !== "any-ranked") {
+			const top = await this.service.getTopOperator(profileId, side, settings.playlist);
+			if (generation !== runtime.generation) return;
+			entries = [{ top, label: operatorLabel(settings.playlist, PLAYLIST_BOARDS[settings.playlist]) }];
 		} else {
-			const points = slide.points === null ? "THIS SEASON" : `${formatCount(slide.points)} RP`;
-			await this.show(runtime, {
-				label: metric === "peak-rank" ? "PEAK RANK" : "CURRENT RANK",
-				value: slide.display,
-				caption: board ? `${board} · ${points}` : points,
-				period: "",
-				tone: slide.slug ? "default" : "muted",
-				style: settings.displayStyle,
-				backgroundColor: settings.backgroundColor,
-			});
+			const operators = await Promise.all(
+				RANKED_BOARDS.map((playlist) => this.service.getTopOperator(profileId, side, playlist)),
+			);
+			if (generation !== runtime.generation) return;
+			const boards = RANKED_BOARDS.map((playlist, index) => ({
+				top: operators[index] ?? null,
+				label: operatorLabel("any-ranked", PLAYLIST_BOARDS[playlist]),
+			}));
+			const withData = boards.filter((board) => board.top !== null);
+			entries = withData.length > 0 ? withData : boards.slice(0, 1);
 		}
 
-		const title = rankTitle(slide.display, slide.points);
-		await this.paintTitle(runtime, board ? `${board} · ${title}` : title);
+		const slides: RotationSlide[] = [];
+		for (const entry of entries) {
+			for (const stat of OPERATOR_STATS) {
+				slides.push({ kind: "operator", metric, top: entry.top, stat, label: entry.label });
+			}
+		}
+		const first = slides[0];
+		if (first?.kind !== "operator") return;
+
+		runtime.animator.cancel();
+		runtime.displayed = undefined;
+		runtime.rotationSlides = slides;
+		runtime.rotationIndex = 0;
+		await this.show(runtime, operatorView(metric, settings, first.top, first.stat, first.label));
+		this.startRotation(runtime);
 	}
 
 	/** Drops the rotating boards so a later repaint cannot reuse a stale set. */
@@ -635,16 +799,20 @@ export class R6StatisticAction extends SingletonAction<KeySettings> {
 			await this.paintRank(runtime, runtime.settings.metric, slide.slide);
 			return;
 		}
+		if (slide.kind === "operator") {
+			await this.show(runtime, operatorView(slide.metric, runtime.settings, slide.top, slide.stat, slide.label));
+			return;
+		}
 		await this.show(runtime, slide.view);
 	}
 
 	/**
-	 * Any Ranked alternates the boards from data the key already holds: a flip costs
-	 * no request. The key's own interval drives it; a single board never starts one.
+	 * Alternates the faces from data the key already holds: a flip costs no request.
+	 * Any Ranked cycles boards; operator keys also cycle their statistics. A single
+	 * face never starts a timer.
 	 */
 	private startRotation(runtime: ActionRuntime): void {
 		this.stopRotation(runtime);
-		if (runtime.settings.playlist !== "any-ranked") return;
 		if ((runtime.rotationSlides?.length ?? 0) < 2) return;
 		runtime.rotationTimer = setInterval(() => {
 			const slides = runtime.rotationSlides;
