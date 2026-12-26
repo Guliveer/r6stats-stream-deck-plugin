@@ -127,12 +127,14 @@ export function computeMetric(metric: MetricId, input: MetricInput): MetricResul
 			return { ok: true, value: { kind: "percent", value: (totals.headshots / totals.kills) * 100 } };
 		}
 
-		// Rank metrics are painted from the profile's season record by the action,
+		// Rank and operator metrics are painted from their own records by the action,
 		// never aggregated from the summary, so they carry no summary value.
 		case "rank":
 		case "peak-rank":
 		case "current-rp":
 		case "peak-rp":
+		case "attack-operator":
+		case "defense-operator":
 			return { ok: false, reason: "no-data" };
 	}
 }

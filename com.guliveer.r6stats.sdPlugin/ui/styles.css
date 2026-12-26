@@ -369,6 +369,19 @@ select.pi-input option {
 	font-size: 9pt;
 }
 
+/* Info bar statistic rows: the label keeps its room and the period stays compact. */
+#statList .pi-order-item > .pi-check span {
+	white-space: nowrap;
+}
+
+#statList .pi-order-item > select.pi-input {
+	flex: 0 0 128px;
+	width: 128px;
+	min-width: 0;
+	padding: 0 22px 0 6px;
+	background-position: right 6px center;
+}
+
 .pi-status {
 	margin: 6px 0 0;
 	min-height: 14px;

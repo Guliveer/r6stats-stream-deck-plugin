@@ -38,6 +38,15 @@ const CHAR_WIDTH_RATIO = 0.6;
 
 const MAX_TEXT_WIDTH = 118;
 
+/** Icon layout: icon top-centre, text lines bottom-centre. */
+const ICON_SIZE = 78;
+const ICON_TOP = 6;
+const ICON_TEXT_WIDTH = 124;
+const ICON_LINE_X = 72;
+const ICON_TITLE_Y = 111;
+const ICON_CAPTION_Y = 131;
+const ICON_SINGLE_Y = 123;
+
 const GAUGE_CENTER_X = 72;
 const GAUGE_CENTER_Y = 80;
 const GAUGE_RADIUS = 40;
@@ -74,6 +83,13 @@ export function fitFontSize(text: string, maxWidth: number, preferred: number, m
 	if (text.length === 0) return preferred;
 	const fitted = maxWidth / (text.length * CHAR_WIDTH_RATIO);
 	return Math.max(minimum, Math.min(preferred, Math.floor(fitted)));
+}
+
+/** Largest font size at which `text` fits `maxWidth`, with no minimum floor. */
+function fitFontSizeExactly(text: string, maxWidth: number, preferred: number): number {
+	if (text.length === 0) return preferred;
+	const fitted = maxWidth / (text.length * CHAR_WIDTH_RATIO);
+	return Math.max(1, Math.min(preferred, Math.floor(fitted)));
 }
 
 interface TextSpec {
@@ -194,11 +210,93 @@ function isGaugeView(view: KeyView): boolean {
 	return view.style === "gauge" && (view.gauge !== undefined || view.rangeMissing === true);
 }
 
+/** True when the key uses the icon layout instead of the label/value layout. */
+function isIconView(view: KeyView): boolean {
+	return view.icon !== undefined || view.lines !== undefined;
+}
+
+function iconTextSpecs(view: KeyView): TextSpec[] {
+	const lines = view.lines ?? [];
+	if (lines.length === 0) return [];
+	const fit = (text: string, preferred: number): number =>
+		view.fitText === true
+			? fitFontSizeExactly(text, ICON_TEXT_WIDTH, preferred)
+			: fitFontSize(text, ICON_TEXT_WIDTH, preferred, 10);
+
+	if (lines.length === 1) {
+		const line = lines[0]!;
+		return [
+			{
+				x: ICON_LINE_X,
+				y: ICON_SINGLE_Y,
+				text: line.text,
+				size: fit(line.text, 26),
+				fill: line.role === "caption" ? KEY_COLORS.caption : KEY_COLORS.text,
+				weight: line.role === "caption" ? 600 : 700,
+				anchor: "middle",
+				maxWidth: ICON_TEXT_WIDTH,
+			},
+		];
+	}
+
+	return lines.slice(0, 2).map((line, index): TextSpec => {
+		const title = index === 0;
+		return {
+			x: ICON_LINE_X,
+			y: title ? ICON_TITLE_Y : ICON_CAPTION_Y,
+			text: line.text,
+			size: fit(line.text, title ? 20 : 15),
+			fill: title ? KEY_COLORS.text : KEY_COLORS.caption,
+			weight: title ? 700 : 600,
+			anchor: "middle",
+			maxWidth: ICON_TEXT_WIDTH,
+		};
+	});
+}
+
+function parseViewBox(viewBox: string): [number, number, number, number] {
+	const parts = viewBox
+		.trim()
+		.split(/[\s,]+/)
+		.map(Number);
+	if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) return [0, 0, 0, 0];
+	return parts as [number, number, number, number];
+}
+
+function iconElement(view: KeyView): string | undefined {
+	const icon = view.icon;
+	if (!icon) return undefined;
+	const x = (KEY_SIZE - ICON_SIZE) / 2;
+	const y = ICON_TOP;
+	if (icon.dataUri) {
+		const href = escapeXml(icon.dataUri);
+		return (
+			`<image x="${x}" y="${y}" width="${ICON_SIZE}" height="${ICON_SIZE}" ` +
+			`preserveAspectRatio="xMidYMid meet" href="${href}" xlink:href="${href}"/>`
+		);
+	}
+	if (icon.vector) {
+		const [minX, minY, width, height] = parseViewBox(icon.vector.viewBox);
+		if (width <= 0 || height <= 0) return undefined;
+		const scale = Math.min(ICON_SIZE / width, ICON_SIZE / height);
+		const tx = x + (ICON_SIZE - width * scale) / 2 - minX * scale;
+		const ty = y + (ICON_SIZE - height * scale) / 2 - minY * scale;
+		const fmt = (value: number): number => Number(value.toFixed(4));
+		return `<g transform="translate(${fmt(tx)} ${fmt(ty)}) scale(${fmt(scale)})">` + `${icon.vector.content}</g>`;
+	}
+	return undefined;
+}
+
 /** All text runs of the key, in painting order. Shared by rendering and scroll detection. */
 function textSpecs(view: KeyView): TextSpec[] {
+	if (isIconView(view)) return iconTextSpecs(view);
 	const layout = layoutFor(view);
 	const gauge = isGaugeView(view);
 	const specs: TextSpec[] = [];
+	const fit = (text: string, maxWidth: number, preferred: number, minimum: number): number =>
+		view.fitText === true
+			? fitFontSizeExactly(text, maxWidth, preferred)
+			: fitFontSize(text, maxWidth, preferred, minimum);
 
 	if (view.style !== "value") {
 		const labelWidth = gauge ? 56 : 100;
@@ -206,7 +304,7 @@ function textSpecs(view: KeyView): TextSpec[] {
 			x: 22,
 			y: layout.labelY ?? 44,
 			text: view.label,
-			size: fitFontSize(view.label, labelWidth, layout.labelSize, 11),
+			size: fit(view.label, labelWidth, layout.labelSize, 11),
 			fill: KEY_COLORS.textMuted,
 			weight: 700,
 			anchor: "start",
@@ -218,7 +316,7 @@ function textSpecs(view: KeyView): TextSpec[] {
 				x: 122,
 				y: layout.labelY ?? 34,
 				text: view.period,
-				size: fitFontSize(view.period, 44, layout.labelSize, 11),
+				size: fit(view.period, 44, layout.labelSize, 11),
 				fill: KEY_COLORS.caption,
 				weight: 600,
 				anchor: "end",
@@ -242,9 +340,12 @@ function textSpecs(view: KeyView): TextSpec[] {
 		x: 72,
 		y: layout.valueY,
 		text: view.value,
-		size: gauge
-			? fitFontSize(view.value, valueWidth, layout.valueSize, layout.valueMinimum)
-			: fitFontSize(view.value, MAX_TEXT_WIDTH, layout.valueSize, layout.valueMinimum),
+		size: fit(
+			view.value,
+			valueWidth,
+			layout.valueSize,
+			gauge ? layout.valueMinimum : (view.valueMinimum ?? layout.valueMinimum),
+		),
 		fill: valueFill,
 		weight: 700,
 		anchor: "middle",
@@ -256,7 +357,7 @@ function textSpecs(view: KeyView): TextSpec[] {
 			x: 72,
 			y: layout.captionY,
 			text: view.caption,
-			size: fitFontSize(view.caption, MAX_TEXT_WIDTH, layout.captionSize, layout.captionSize - 2),
+			size: fit(view.caption, MAX_TEXT_WIDTH, layout.captionSize, layout.captionSize - 2),
 			fill: KEY_COLORS.caption,
 			weight: 600,
 			anchor: "middle",
@@ -339,7 +440,7 @@ export function buildKeySvg(view: KeyView, options: ScrollOptions = {}): string 
 	const phase = Math.min(1, Math.max(0, options.scrollPhase ?? 0));
 
 	const parts: string[] = [
-		'<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">',
+		'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">',
 		"<defs>",
 		'<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">',
 		`<stop offset="0" stop-color="${KEY_COLORS.backgroundTop}"/>`,
@@ -359,13 +460,17 @@ export function buildKeySvg(view: KeyView, options: ScrollOptions = {}): string 
 	);
 
 	// The gauge already carries the accent on its arc; a second bar would clutter it.
-	if (view.style !== "value" && !isGaugeView(view)) {
+	// Icon keys keep their top area clear for the artwork.
+	if (view.style !== "value" && !isGaugeView(view) && !isIconView(view)) {
 		parts.push(`<rect x="22" y="20" width="20" height="3" rx="1.5" fill="${accent}"/>`);
 	}
 
 	if (isGaugeView(view)) {
 		parts.push(gaugeElement(view, accent));
 	}
+
+	const icon = iconElement(view);
+	if (icon) parts.push(icon);
 
 	textSpecs(view).forEach((spec, index) => {
 		parts.push(textElement(spec, index, phase));

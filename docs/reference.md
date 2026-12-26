@@ -25,50 +25,61 @@ running Stream Deck.
 
 ### Per key
 
-| Setting          | Values                                                                                                                                               | Default        |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| **Statistic**    | K/D, RP change, wins/losses, W/L streak, win rate, kills, deaths, kills per match, matches, headshot %, current rank, peak rank, current RP, peak RP | K/D            |
-| **Period**       | 6h, 12h, 24h, Today, 7 days, 30 days, Current season                                                                                                 | 24 hours       |
-| **Playlist**     | Flex, Solo/Duo, Legend, Any Ranked, Quick match, Unranked, All playlists                                                                             | Flex           |
-| **Rotate every** | Seconds between the boards on Any Ranked (3–60)                                                                                                      | 5 s            |
-| **Display**      | Value only, Label + value, Gauge ring                                                                                                                | Label + value  |
-| **Gauge range**  | Last 7 days, last 30 days, current season, all time, or custom minimum / maximum                                                                     | Last 7 days    |
-| **Background**   | Any colour, or **Default** for the dark gradient                                                                                                     | Default        |
-| **Refresh**      | “Use plugin default” or 1/5/15/30/60 minutes                                                                                                         | Plugin default |
+| Setting          | Values                                                                                                                                                                                           | Default        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| **Statistic**    | K/D, RP change, wins/losses, W/L streak, win rate, kills, deaths, kills per match, matches, headshot %, current rank, peak rank, current RP, peak RP, most played attacker, most played defender | K/D            |
+| **Period**       | 6h, 12h, 24h, Today, 7 days, 30 days, Current season                                                                                                                                             | 24 hours       |
+| **Playlist**     | Flex, Solo/Duo, Legend, Any Ranked, Quick match, Unranked, All playlists                                                                                                                         | Flex           |
+| **Rotate every** | Seconds between the faces a key cycles through (3–60): the boards on Any Ranked and the operator statistics                                                                                      | 5 s            |
+| **Display**      | Value only, Label + value, Gauge ring; for Current rank and Peak rank: Icon only, Icon + rank + RP, Icon + rank name, Icon + RP points                                                           | Label + value  |
+| **Gauge range**  | Last 7 days, last 30 days, current season, all time, or custom minimum / maximum                                                                                                                 | Last 7 days    |
+| **Background**   | Any colour, or **Default** for the dark gradient                                                                                                                                                 | Default        |
+| **Refresh**      | “Use plugin default” or 1/5/15/30/60 minutes                                                                                                                                                     | Plugin default |
 
 Settings are persisted by Stream Deck as soon as they change.
 
-**Current rank** and **Peak rank** turn the statistic key into a rank key: the face shows the season's
-rank badge, and the plugin always writes the rank name together with its RP into the key's **Title**
-(`Gold II · 3,612 RP`; for **Peak rank** the season's peak RP). As with the profile link keys the plugin
-owns that field, so text typed into the Title field is replaced. These two statistics read the current
-season's record, so the period and display style do not apply to them; the **Playlist** picks the rank
-board — **Flex** reads `ranked_season_records`, **Solo/Duo** reads `ranked_solo_season_records`,
-**Legend** reads `legend_season_records`, and every other playlist shows the Flex rank. **Any Ranked** has no
-single board of its own, so the key collects every board the player has a record on and flips through them
-the way the info bar does, repainting on the key's **Rotate every** interval (default 5 s, minimum 3 s)
-without another request; each board's face names its playlist, so the Title reads `FLEX · Gold II · 3,612 RP`,
-`SOLO/DUO · …` or `LEGEND · …` instead of leaving the badge ambiguous. When no board is placed the key
-stays on the first one and says `No Rank`. The Legend Division badge is bundled as
-`imgs/ranks/v7-legend-division.webp` and serves every icon set, since that ladder only exists in the
-current artwork generation.
+**Current rank** and **Peak rank** turn the statistic key into a rank key: the bundled rank icon is
+always drawn at the top centre of the key, scaled to leave room for text, and the season's rank name
+and/or its RP (`Gold II` / `3,612 RP`; for **Peak rank** the season's peak RP) are drawn at the bottom
+centre. Every run shrinks to fit the key, so the text is never clipped at the key edge and never
+scrolls. An unplaced player or a missing badge shows the unranked artwork. The key's **Title** is cleared
+for every rank option: the plugin owns that field for rank keys, so text typed into the Title field is
+removed. These two statistics read the current season's record, so the period does not apply to them;
+the **Display** menu picks the text under the icon — **Icon only**, **Icon + rank + RP** (default),
+**Icon + rank name** or **Icon + RP points** — and the **Playlist** picks the rank board — **Flex** reads
+`ranked_season_records`, **Solo/Duo** reads `ranked_solo_season_records`, **Legend** reads
+`legend_season_records`, and every other playlist shows the Flex rank. **Any Ranked** has no single board
+of its own, so the key collects every board the player has a record on and flips through them the way
+the info bar does, repainting on the key's **Rotate every** interval (default 5 s, minimum 3 s) without
+another request; each board's face names its board (`FLEX`, `S/D`) before the RP on the bottom
+line. When no board is placed the key stays on the first one and says `No Rank`.
 
 **Current RP** and **Peak RP** show those same two season records as a number instead of the badge: the
 key paints the points (`3,612`) with `SEASON` opposite and the board's name under it (`RANKED`,
-`SOLO/DUO`, `LEGEND`, `ANY RANKED`), and a player without a record sees `—` / `No rank`. They ignore the
+`S/D`, `LEGEND`, `ANY RANKED`), and a player without a record sees `—` / `No rank`. They ignore the
 period for the same reason as the rank badges, while the display style still applies (value only or
 label + value — they cannot be a gauge ring), and the playlist picks the board in exactly the same way.
 With **Any Ranked** both keys rotate the same boards on the key's **Rotate every** beat, and the caption
-names the playlist on screen (`FLEX`, `SOLO/DUO`, `LEGEND`) instead of `ANY RANKED`, so the number is never
+names the playlist on screen (`FLEX`, `S/D`, `LEGEND`) instead of `ANY RANKED`, so the number is never
 ambiguous.
+
+**Most played attacker** and **Most played defender** read the per-operator record of the current season on the
+selected playlist. The operator with the most rounds played on that side is shown by their bundled operator
+icon at the top centre of the key. K/D (`K/D 0.83`), winrate (`Winrate 53.3%`, round wins divided by rounds
+played) and rounds played (`Rounds 45`) are shown one at a time and cycle every **Rotate every** seconds, with
+the playlist label on the bottom line (`FLEX`, `S/D`, `LEGEND`). The **Playlist** picks the board exactly as
+for the rank keys. With **Any Ranked** the key reads the Flex, Solo/Duo and Legend playlists and runs the same
+K/D → winrate → rounds cycle for each playlist with a record, without another request; **All playlists** still
+adds each board's rounds together. These two statistics read the current season, so the period does not apply.
+A player with no rounds on that side sees `No operator`. Every run shrinks to fit the key.
 
 **Rotate every** applies to every statistic that selects **Any Ranked**, not only the rank keys: K/D, RP
 change, wins/losses, streak, win rate, kills, deaths, KPM, matches and headshot % each show one board at a
 time and flip to the next on that interval. A board the statistic has no data for in the window is skipped,
-the way an unplaced rank is, and the caption names the playlist on screen (`24H · FLEX`, `24H · SOLO/DUO`,
+the way an unplaced rank is, and the caption names the playlist on screen (`24H · FLEX`, `24H · S/D`,
 `24H · LEGEND`) so a value is never mistaken for a merged total. A **Gauge ring** has no caption line, so
-there the playlist takes the ring's top-right corner instead (`FLEX`, `S/D`, `LEGEND`; `S/D` is the info
-bar's short form of Solo/Duo), and the board is named even though the period is not printed. The flips reuse the data the key already
+there the playlist takes the ring's top-right corner instead (`FLEX`, `S/D`, `LEGEND`), and the board is
+named even though the period is not printed. The flips reuse the data the key already
 holds, so they cost no request; the interval only appears in the inspector while Any Ranked is selected.
 With one board left the key simply stays on it.
 
@@ -158,18 +169,19 @@ inset to 112 px, so the logo does not touch the key edges.
 A separate, display-only action for the Stream Deck Neo info bar. It shares the plugin-wide Stats.CC
 account settings (platform, player, accent, default refresh) and adds:
 
-| Setting             | Values                                                   | Default        |
-| ------------------- | -------------------------------------------------------- | -------------- |
-| **Playlist**        | Flex, Solo/Duo, Legend or Any Ranked                     | Flex           |
-| **Rotate every**    | Seconds between the ranks on Any Ranked (3–60)           | 5 s            |
-| **Background**      | Any colour                                               | `#19191A`      |
-| **Text colour**     | Any colour, used for the rank name and the line below it | `#FFFFFF`      |
-| **Accent**          | Rank tier colour (Copper…Champion) or a custom colour    | Tier colour    |
-| **Show rank icon**  | On / off; the text expands when the icon is hidden       | On             |
-| **Lines**           | Rank name, RP or hidden for the top and the second line  | Rank / RP      |
-| **Alignment**       | Left / centre / right                                    | Left           |
-| **Name offset X/Y** | Moves the text block in pixels; clamped inside the bar   | 0 / 0          |
-| **Refresh**         | “Use plugin default” or 1/5/15/30/60 minutes             | Plugin default |
+| Setting             | Values                                                                            | Default        |
+| ------------------- | --------------------------------------------------------------------------------- | -------------- |
+| **Playlist**        | All playlists, Flex, Solo/Duo, Legend, Any Ranked, Quick match or Unranked        | Flex           |
+| **Bottom line**     | Checkboxes for K/D, Winrate and RP gained/lost, each with its own period          | K/D            |
+| **Periods**         | Current season, Today, 6h, 12h, 24h, 7 days, 30 days per statistic                | Current season |
+| **Rotate every**    | Seconds between the boards on Any Ranked and between the ticked statistics (3–60) | 5 s            |
+| **Background**      | Any colour                                                                        | `#19191A`      |
+| **Text colour**     | Any colour, used for both text lines                                              | `#FFFFFF`      |
+| **Accent**          | Rank tier colour (Copper…Champion) or a custom colour                             | Tier colour    |
+| **Show rank icon**  | On / off; stays on with any statistic line and the text expands when it is hidden | On             |
+| **Alignment**       | Left / centre / right                                                             | Left           |
+| **Name offset X/Y** | Moves the text block in pixels; clamped inside the bar                            | 0 / 0          |
+| **Refresh**         | “Use plugin default” or 1/5/15/30/60 minutes                                      | Plugin default |
 
 Ranks come from the profile's season record for `constants.slugs.current_season` on the board the
 **Playlist** selects: `ranked_season_records` for Flex, `ranked_solo_season_records` for Solo/Duo and
@@ -180,14 +192,19 @@ board the bar keeps showing `No Rank`. Display names and tiers come from
 `GET /v2/config`. An unplaced player shows `No Rank` and “Place this
 season”. The info bar is not pressable, so errors and setup states are rendered as text on the bar.
 
-The RP text always names its board — `Flex · 3,612 RP`, `S/D · 1,204 RP`, `Legend · 4,921 RP` — so it is
-clear which ranked ladder the number belongs to (with Any Ranked, the board of the displayed rank). `S/D`
-is the on-screen short form of Solo/Duo, which does not fit the bar next to the points; the menus keep the
-full name, and Legend keeps its one word.
-
-**Lines** assign what each of the two rows shows, so the RP can sit on the big top line with the rank
-name under it. Empty lines are closed up and the remaining text grows: with two lines they are 21 px and
-15 px, and a single line fills the bar at 30 px.
+The top line always shows the rank name. The bottom line is a checkbox list of statistics: **K/D**
+(`K/D 1.42 | Season`), **Winrate** (`Winrate 60.0% | 7D`) and **RP gained/lost** (`RP Gained: +150 | 7D`,
+`RP Lost: -120 | 24H`); each line names the period it uses. Each ticked statistic has its own **Period** —
+for example RP gained/lost over the last 24 hours or 7 days while K/D uses the current season. They read
+the **Playlist** chosen above, like the statistic keys; RP gained/lost shows `RP N/A` on a playlist that does
+not move rank points, and a window without matches shows `—`. Other
+playlists show the Flex rank. With two or more ticked, the bottom line cycles through them every
+**Rotate every** seconds while the top line stays on the rank name. On **Any Ranked** the bar alternates
+the ranked boards with each board's own rank and statistic values, without another request; with more
+than one statistic ticked it shows every ticked statistic of each board in turn. The **Show rank icon**
+toggle is independent of the statistic lines, so the icon stays visible with any combination. Without a
+ticked statistic the rank name grows: with a statistic line the rows are 21 px and 15 px, and the rank
+name alone fills the bar at 30 px.
 
 Every colour has a **Default** button, the name offset has **Reset position**, and the accent offers
 **Plugin default** (the plugin-wide accent), **Rank tier colour** and a custom colour.
@@ -247,18 +264,19 @@ keys and last-match keys all support it.
 
 All values come from data returned by Stats.CC for the selected profile, playlist and window.
 
-| Statistic          | Calculation                                                                                  | Notes                                                                                                                                                                        |
-| ------------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **K/D**            | `kills / deaths` from `GET /v2/profiles/{id}/summary`                                        | Two decimals. With **zero deaths**, Stats.CC's own convention applies and the kill count is shown (`17`, not `17.00`).                                                       |
-| **RP change**      | `rank_points_delta` from the same summary response                                           | This is the rank points gained or lost across ranked/Legend sessions that **started in the window**, as computed by Stats.CC. Nothing is reconstructed from local snapshots. |
-| **Wins / losses**  | `wins` and `losses` from the summary                                                         | Rendered as `12W / 8L`.                                                                                                                                                      |
-| **W/L streak**     | `streak` from the summary                                                                    | The run the window ends on: `W3` for three wins in a row, `L2` for two losses or abandons, `0` without one. Green for wins, red for losses.                                  |
-| **Win rate**       | `wins / matches * 100`                                                                       | `matches` counts wins, losses, abandons and draws, matching Stats.CC's own `wr` definition. One decimal.                                                                     |
-| **Kills**          | `kills` from the summary                                                                     | Kills of opponents.                                                                                                                                                          |
-| **Deaths**         | `deaths` from the summary                                                                    | Deaths by any cause.                                                                                                                                                         |
-| **KPM**            | `kills / matches` from the summary                                                           | Average kills per match, two decimals. Abandons and draws count as matches, exactly as they do for win rate.                                                                 |
-| **Matches played** | `matches` from the summary                                                                   | Wins, losses, abandons and draws.                                                                                                                                            |
-| **Headshot %**     | `sum(player_summary.headshots) / sum(player_summary.kills) * 100` over matches in the window | Needs the match history: see [limitations](#known-limitations). Cancelled and voided matches are excluded.                                                                   |
+| Statistic                           | Calculation                                                                                                                    | Notes                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **K/D**                             | `kills / deaths` from `GET /v2/profiles/{id}/summary`                                                                          | Two decimals. With **zero deaths**, Stats.CC's own convention applies and the kill count is shown (`17`, not `17.00`).                                                                                                                                                                                                 |
+| **RP change**                       | `rank_points_delta` from the same summary response                                                                             | This is the rank points gained or lost across ranked/Legend sessions that **started in the window**, as computed by Stats.CC. Nothing is reconstructed from local snapshots.                                                                                                                                           |
+| **Wins / losses**                   | `wins` and `losses` from the summary                                                                                           | Rendered as `12W / 8L`.                                                                                                                                                                                                                                                                                                |
+| **W/L streak**                      | `streak` from the summary                                                                                                      | The run the window ends on: `W3` for three wins in a row, `L2` for two losses or abandons, `0` without one. Green for wins, red for losses.                                                                                                                                                                            |
+| **Win rate**                        | `wins / matches * 100`                                                                                                         | `matches` counts wins, losses, abandons and draws, matching Stats.CC's own `wr` definition. One decimal.                                                                                                                                                                                                               |
+| **Kills**                           | `kills` from the summary                                                                                                       | Kills of opponents.                                                                                                                                                                                                                                                                                                    |
+| **Deaths**                          | `deaths` from the summary                                                                                                      | Deaths by any cause.                                                                                                                                                                                                                                                                                                   |
+| **KPM**                             | `kills / matches` from the summary                                                                                             | Average kills per match, two decimals. Abandons and draws count as matches, exactly as they do for win rate.                                                                                                                                                                                                           |
+| **Matches played**                  | `matches` from the summary                                                                                                     | Wins, losses, abandons and draws.                                                                                                                                                                                                                                                                                      |
+| **Headshot %**                      | `sum(player_summary.headshots) / sum(player_summary.kills) * 100` over matches in the window                                   | Needs the match history: see [limitations](#known-limitations). Cancelled and voided matches are excluded.                                                                                                                                                                                                             |
+| **Most played attacker / defender** | `GET /v2/profiles/{id}/operators` for the current season and playlist; the operator with the most `rounds_played` on that side | `attacker` and `defender` come from `config.operators`; ties prefer more round wins, then kills. Any Ranked reads each ranked playlist (Flex, Solo/Duo, Legend) and cycles the keys through each playlist's K/D, winrate and rounds played every **Rotate every** seconds, with the playlist label on the bottom line. |
 
 The summary endpoint leaves forfeited matches out, so win rate, K/D and the other aggregates are
 computed over the matches Stats.CC counts.
@@ -549,5 +567,7 @@ release when you are ready.
   `sdpi-components`.
 - Rank artwork (`imgs/ranks/*.webp`) is bundled with the plugin and taken from the author's
   [R6 Stats browser extension](https://github.com/Guliveer/r6-stats-extension); the Legend Division badge
-  (`v7-legend-division.webp`) comes from Stats.CC's public rank CDN (`static.stats.cc`). No artwork is
-  fetched at runtime.
+  (`v7-legend-division.webp`) comes from Stats.CC's public rank CDN (`static.stats.cc`). Operator icons
+  (`imgs/operators/*.svg`) come from the MIT-licensed
+  [r6operators](https://github.com/zerobertoo/r6operators) set; its license is included beside the icons.
+  No artwork is fetched at runtime.

@@ -3,7 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { StatsApiClient } from "../src/api/client";
 import { describeApiError, StatsApiError } from "../src/api/errors";
 import { parseRateLimitHeaders } from "../src/api/response-validation";
-import { configFixture, matchesFixture, profileFixture, searchFixture, summaryFixture } from "./fixtures/stats-cc";
+import {
+	configFixture,
+	matchesFixture,
+	operatorsFixture,
+	profileFixture,
+	searchFixture,
+	summaryFixture,
+} from "./fixtures/stats-cc";
 import { createFetchMock, jsonResponse, queryOf } from "./helpers/http";
 
 function makeClient(
@@ -44,6 +51,24 @@ describe("StatsApiClient", () => {
 		expect(query.get("playlist")).toBe("ranked");
 		expect(query.get("start_date")).toBe("2025-07-14T00:00:00.000Z");
 		expect(query.get("end_date")).toBe("2025-07-15T00:00:00.000Z");
+	});
+
+	it("requests per-operator stats with the season and playlist filters", async () => {
+		const { client, mock } = makeClient([jsonResponse({ body: operatorsFixture })]);
+
+		const operators = await client.getProfileOperators({
+			profileId: "f67508fb-fd32-414e-8c8c-e1dff7b2eb92",
+			season: "system-override",
+			playlist: "ranked",
+		});
+
+		expect(operators).toHaveLength(operatorsFixture.length);
+		expect(operators[0]?.operator).toBe("thermite");
+		const request = mock.requests[0]!;
+		expect(request.url).toContain("/v2/profiles/f67508fb-fd32-414e-8c8c-e1dff7b2eb92/operators");
+		const query = queryOf(request.url);
+		expect(query.get("season")).toBe("system-override");
+		expect(query.get("playlist")).toBe("ranked");
 	});
 
 	it("loads config without an API key", async () => {

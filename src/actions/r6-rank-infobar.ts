@@ -11,34 +11,58 @@ import type { JsonValue } from "@elgato/utils";
 
 import type { StatsApiClient } from "../api/client";
 import { describeApiError, isStatsApiError } from "../api/errors";
-import { buildRankPresentation, type RankPresentation } from "../render/rank-feedback";
+import { buildRankPresentation, formatStatLine, type RankPresentation } from "../render/rank-feedback";
 import { ensureInfobarLayout } from "../render/infobar-layout";
 import { DEFAULT_RANK_SETTINGS, normalizeRankSettings } from "../settings/rank-settings";
-import type { NormalizedRankSettings, RankInfobarSettings } from "../settings/rank-settings";
-import { effectiveRefreshSeconds, effectiveTarget, normalizeGlobalSettings } from "../settings/normalize";
+import type { InfobarStatContent, NormalizedRankSettings, RankInfobarSettings } from "../settings/rank-settings";
+import {
+	effectiveRefreshSeconds,
+	effectiveTarget,
+	normalizeGlobalSettings,
+	systemTimeZone,
+} from "../settings/normalize";
 import {
 	DEFAULT_GLOBAL_SETTINGS,
 	MAX_REFRESH_SECONDS,
 	type GlobalSettings,
 	type NormalizedGlobalSettings,
+	type PlaylistFilter,
 } from "../settings/types";
 import type { StatisticsService } from "../statistics/service";
-import { rankRotation, type CurrentRank } from "../statistics/ranks";
+import { rankRotation, type CurrentRank, type RankBoard } from "../statistics/ranks";
 import { clearSharedCacheTtl, createSharedService, setSharedCacheTtl, sharedClient } from "../shared";
 import { RANK_INFOBAR_UUID } from "./ids";
 import { parsePiRequest } from "./pi-messages";
 import { handleCommonPiRequest, respondPiError, respondToInspector } from "./pi-common";
 
-/** Any Ranked alternates between the two boards; the minimum is 3 seconds. */
+/** One face on the bar: a board's rank and the one statistic line shown under it. */
+interface InfobarSlide {
+	rank: CurrentRank;
+	stats: Partial<Record<InfobarStatContent, string>>;
+	/** The statistic on the bottom line; absent when none is ticked. */
+	stat?: InfobarStatContent;
+}
+
+/** Ranked board the bank of a slide belongs to, as a playlist filter. */
+const BOARD_PLAYLISTS: Record<RankBoard, PlaylistFilter> = {
+	flex: "ranked",
+	solo: "ranked-solo",
+	legend: "legend-division",
+};
+
+/** Statistic lines ticked for the bottom line. */
+function configuredStats(settings: NormalizedRankSettings): InfobarStatContent[] {
+	return settings.stats;
+}
 
 interface RankRuntime {
 	action: NeoInfobarAction<RankInfobarSettings>;
 	settings: NormalizedRankSettings;
 	timer: ReturnType<typeof setTimeout> | undefined;
-	/** Interval that flips between the ranked boards while Any Ranked is selected. */
+	/** Interval that flips between the ranked boards and the ticked statistic lines. */
 	rotationTimer: ReturnType<typeof setInterval> | undefined;
-	/** Ranks of the boards the bar rotates through, and the one on the bar now. */
-	rotatingRanks: CurrentRank[] | undefined;
+	/** Faces the bar rotates through, and the one on the bar now. */
+	rotatingSlides: InfobarSlide[] | undefined;
 	rotatingIndex: number;
 	layout: string | undefined;
 	lastFeedback: string | undefined;
@@ -87,7 +111,7 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 			settings: normalizeRankSettings(ev.payload.settings),
 			timer: undefined,
 			rotationTimer: undefined,
-			rotatingRanks: undefined,
+			rotatingSlides: undefined,
 			rotatingIndex: 0,
 			layout: undefined,
 			lastFeedback: undefined,
@@ -201,32 +225,35 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 		runtime.rotationTimer = undefined;
 	}
 
-	/** Drops the rotating ranks so a later repaint cannot reuse a stale board set. */
+	/** Drops the rotating slides so a later repaint cannot reuse a stale board set. */
 	private resetRotation(runtime: RankRuntime): void {
 		this.stopRotation(runtime);
-		runtime.rotatingRanks = undefined;
+		runtime.rotatingSlides = undefined;
 		runtime.rotatingIndex = 0;
 	}
 
 	/**
-	 * Any Ranked has no single rank, so the bar alternates the two boards from data
-	 * it already holds: a flip costs no request and happens every 3 seconds.
+	 * The bar alternates its faces from data it already holds: Any Ranked has more
+	 * than one board, and two or more ticked statistics give more than one face per
+	 * board. A flip costs no request and happens every rotate beat.
 	 */
 	private startRotation(runtime: RankRuntime): void {
 		this.stopRotation(runtime);
-		const ranks = runtime.rotatingRanks;
-		if (!ranks || ranks.length < 2) return;
+		const slides = runtime.rotatingSlides;
+		if (!slides || slides.length < 2) return;
 		runtime.rotationTimer = setInterval(() => {
 			if (runtime.disposed || runtime.busy) return;
-			runtime.rotatingIndex = (runtime.rotatingIndex + 1) % ranks.length;
-			const rank = ranks[runtime.rotatingIndex];
-			if (!rank) return;
+			runtime.rotatingIndex = (runtime.rotatingIndex + 1) % slides.length;
+			const slide = slides[runtime.rotatingIndex];
+			if (!slide) return;
+			const statLine = slide.stat ? slide.stats[slide.stat] : undefined;
 			void this.paint(
 				runtime,
 				buildRankPresentation({
 					settings: runtime.settings,
 					state: "ready",
-					rank,
+					rank: slide.rank,
+					...(statLine !== undefined ? { statLine } : {}),
 					pluginAccent: this.globals.accentColor,
 				}),
 			);
@@ -298,31 +325,54 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 				);
 			}
 
-			// Any Ranked has no single rank: both boards are fetched and the bar
-			// alternates them, starting with Flex.
-			const rotation =
-				settings.playlist === "any-ranked"
-					? rankRotation(
-							await Promise.all([
-								this.service.getCurrentRank(target.profileId, "ranked"),
-								this.service.getCurrentRank(target.profileId, "ranked-solo"),
-								this.service.getCurrentRank(target.profileId, "legend-division"),
-							]),
-						)
-					: undefined;
-			const rank = rotation ? rotation[0] : await this.service.getCurrentRank(target.profileId, settings.playlist);
+			// Any Ranked has no single board: every placed board is fetched and the bar
+			// alternates them, starting with Flex. Other playlists have one board.
+			let boards: { rank: CurrentRank; stats: Partial<Record<InfobarStatContent, string>> }[];
+			if (settings.playlist === "any-ranked") {
+				const ranks = rankRotation(
+					await Promise.all([
+						this.service.getCurrentRank(target.profileId, "ranked"),
+						this.service.getCurrentRank(target.profileId, "ranked-solo"),
+						this.service.getCurrentRank(target.profileId, "legend-division"),
+					]),
+				);
+				boards = await Promise.all(
+					ranks.map(async (rank) => ({
+						rank,
+						stats: await this.statsFor(target.profileId as string, BOARD_PLAYLISTS[rank.board ?? "flex"], settings),
+					})),
+				);
+			} else {
+				const rank = await this.service.getCurrentRank(target.profileId, settings.playlist);
+				const stats = await this.statsFor(target.profileId, settings.playlist, settings);
+				boards = [{ rank, stats }];
+			}
 			if (generation !== runtime.generation) return { ok: false };
 
-			runtime.rotatingRanks = rotation;
+			// Each ticked statistic gets its own face per board, so two or more cycle.
+			const ticked = configuredStats(settings);
+			const slides: InfobarSlide[] = [];
+			for (const board of boards) {
+				if (ticked.length === 0) {
+					slides.push({ ...board });
+					continue;
+				}
+				for (const stat of ticked) slides.push({ ...board, stat });
+			}
+
+			const first = slides[0];
+			if (!first) return { ok: false };
+			runtime.rotatingSlides = slides;
 			runtime.rotatingIndex = 0;
-			if (!rotation) this.stopRotation(runtime);
-			runtime.rank = rank;
+			runtime.rank = first.rank;
+			const statLine = first.stat ? first.stats[first.stat] : undefined;
 			await this.paint(
 				runtime,
 				buildRankPresentation({
 					settings,
 					state: "ready",
-					rank,
+					rank: first.rank,
+					...(statLine !== undefined ? { statLine } : {}),
 					pluginAccent: globals.accentColor,
 				}),
 			);
@@ -350,6 +400,36 @@ export class R6RankInfobarAction extends SingletonAction<RankInfobarSettings> {
 				void this.runAndSchedule(id, false);
 			}
 		}
+	}
+
+	/**
+	 * Evaluates the statistic lines configured on the bar for one board and period.
+	 * With no statistic line configured this costs no request.
+	 */
+	private async statsFor(
+		profileId: string,
+		playlist: PlaylistFilter,
+		settings: NormalizedRankSettings,
+	): Promise<Partial<Record<InfobarStatContent, string>>> {
+		const contents = configuredStats(settings);
+		if (contents.length === 0) return {};
+		const timezone = systemTimeZone();
+		const responses = await Promise.all(
+			contents.map((content) =>
+				this.service.evaluate({
+					profileId,
+					metric: content,
+					period: settings.periods[content],
+					playlist,
+					timezone,
+				}),
+			),
+		);
+		const stats: Partial<Record<InfobarStatContent, string>> = {};
+		contents.forEach((content, index) => {
+			stats[content] = formatStatLine(content, responses[index]?.result, settings.periods[content]);
+		});
+		return stats;
 	}
 
 	/** Skips the layout and feedback round trip when nothing visible changed. */

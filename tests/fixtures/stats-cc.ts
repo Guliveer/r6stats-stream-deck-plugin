@@ -2,6 +2,7 @@ import type {
 	ConfigEntity,
 	FullProfileEntity,
 	ProfileMatchEntity,
+	ProfileOperatorStatsEntity,
 	ProfileSummaryEntity,
 	SearchProfileEntity,
 } from "../../src/api/types";
@@ -108,6 +109,48 @@ export const configFixture: ConfigEntity = {
 		"v7-champion-i": { slug: "v7-champion-i", display: "Champion I", tier: "champion" },
 		"legend-division": { slug: "legend-division", display: "Legend", tier: "champion" },
 	},
+	operators: {
+		thermite: {
+			slug: "thermite",
+			display: "Thermite",
+			color: "#D75B2A",
+			ctu: "fbi",
+			side: "attacker",
+			position: "attacker-core",
+			difficulty: "low",
+			playstyles: ["attacker-breacher"],
+		},
+		ace: {
+			slug: "ace",
+			display: "Ace",
+			color: "#2B7F90",
+			ctu: "nighthaven",
+			side: "attacker",
+			position: "attacker-core",
+			difficulty: "low",
+			playstyles: ["attacker-breacher"],
+		},
+		bandit: {
+			slug: "bandit",
+			display: "Bandit",
+			color: "#FBBB3F",
+			ctu: "gsg-9",
+			side: "defender",
+			position: "defender-anchor",
+			difficulty: "low",
+			playstyles: ["defender-entry-denier"],
+		},
+		smoke: {
+			slug: "smoke",
+			display: "Smoke",
+			color: "#88666F",
+			ctu: "sas",
+			side: "defender",
+			position: "defender-anchor",
+			difficulty: "medium",
+			playstyles: ["defender-trapper"],
+		},
+	},
 };
 
 /** `GET /v2/profiles/{id}/summary` for the current season window. */
@@ -202,6 +245,50 @@ export function makeMatch(overrides: MatchOverrides = {}): ProfileMatchEntity {
 					}),
 	};
 }
+
+/** `GET /v2/profiles/{id}/operators` for the current season on one board. */
+export const operatorsFixture: ProfileOperatorStatsEntity[] = [
+	{
+		operator: "thermite",
+		rounds_played: 45,
+		wins: 24,
+		losses: 21,
+		kills: 24,
+		deaths: 29,
+		headshots: 14,
+		assists: 7,
+	},
+	{
+		operator: "ace",
+		rounds_played: 30,
+		wins: 22,
+		losses: 8,
+		kills: 20,
+		deaths: 15,
+		headshots: 10,
+		assists: 5,
+	},
+	{
+		operator: "bandit",
+		rounds_played: 50,
+		wins: 32,
+		losses: 18,
+		kills: 28,
+		deaths: 27,
+		headshots: 11,
+		assists: 10,
+	},
+	{
+		operator: "smoke",
+		rounds_played: 10,
+		wins: 4,
+		losses: 6,
+		kills: 5,
+		deaths: 8,
+		headshots: 2,
+		assists: 3,
+	},
+];
 
 export const matchesFixture: ProfileMatchEntity[] = [
 	makeMatch({ id: "match-1", endedAt: "2025-07-14T18:42:10Z", kills: 8, deaths: 5, headshots: 4 }),

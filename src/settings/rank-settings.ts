@@ -1,5 +1,5 @@
-import { DEFAULT_ROTATE_SECONDS, MAX_ROTATE_SECONDS, MIN_ROTATE_SECONDS } from "./types";
-import type { PlayerOverride, PlaylistFilter } from "./types";
+import { DEFAULT_ROTATE_SECONDS, MAX_ROTATE_SECONDS, MIN_ROTATE_SECONDS, PERIOD_IDS, PLAYLIST_FILTERS } from "./types";
+import type { PeriodId, PlayerOverride, PlaylistFilter } from "./types";
 import { effectiveRefreshSeconds, normalizePlayerOverride, type SettingsIssue } from "./normalize";
 
 /** Text alignment on the Neo info bar. */
@@ -7,28 +7,26 @@ export type RankAlign = "left" | "center" | "right";
 
 export const RANK_ALIGNS: readonly RankAlign[] = ["left", "center", "right"];
 
-/** What one of the two text lines of the info bar shows. */
-export const RANK_LINE_CONTENTS = ["rank", "rp", "none"] as const;
+/** Statistic lines the bottom line of the info bar can show; two or more cycle. */
+export const INFOBAR_STAT_CONTENTS = ["kd", "win-rate", "rp-change"] as const;
 
-export type RankLineContent = (typeof RANK_LINE_CONTENTS)[number];
+export type InfobarStatContent = (typeof INFOBAR_STAT_CONTENTS)[number];
+
+/** Periods of the three statistic lines, each chosen by the user. */
+export type InfobarStatPeriods = Record<InfobarStatContent, PeriodId>;
 
 /**
- * Boards the info bar can show. It paints a rank, so the casual queues, which
- * have none, are not offered.
+ * Boards the info bar can show. The playlist applies to the statistic lines too,
+ * so every playlist filter the statistic keys offer is available here.
  */
-export const RANK_PLAYLISTS = [
-	"ranked",
-	"ranked-solo",
-	"legend-division",
-	"any-ranked",
-] as const satisfies readonly PlaylistFilter[];
+export const RANK_PLAYLISTS = PLAYLIST_FILTERS;
 
 /** Where the accent bar colour comes from. */
 export type RankAccentMode = "plugin" | "tier" | "custom";
 
 export const RANK_ACCENT_MODES: readonly RankAccentMode[] = ["plugin", "tier", "custom"];
 
-/** Seconds between the board flips while Any Ranked is selected. */
+/** Seconds between the board flips and statistic line changes on the info bar. */
 export const MIN_RANK_ROTATE_SECONDS = MIN_ROTATE_SECONDS;
 export const MAX_RANK_ROTATE_SECONDS = MAX_ROTATE_SECONDS;
 export const DEFAULT_RANK_ROTATE_SECONDS = DEFAULT_ROTATE_SECONDS;
@@ -46,18 +44,26 @@ export type RankInfobarSettings = {
 	accentMode?: RankAccentMode;
 	accentColor?: string;
 	showIcon?: boolean;
-	/** Content of each text line, top to bottom. */
-	line1?: RankLineContent;
-	line2?: RankLineContent;
+	/** Bottom line: ticked statistics; two or more cycle on the bar. The top line is the rank name. */
+	stats?: InfobarStatContent[];
+	/** Period of each statistic line. */
+	kdPeriod?: PeriodId;
+	winRatePeriod?: PeriodId;
+	rpChangePeriod?: PeriodId;
+	/** Legacy single period; used when a per-statistic period is missing. */
+	period?: PeriodId;
+	/** Legacy line choices; migrated into `stats` on load. */
+	line1?: string;
+	line2?: string;
 	align?: RankAlign;
-	/** Pixels; moves the whole text block (rank name and RP). */
+	/** Pixels; moves the whole text block (rank name and statistic line). */
 	titleOffsetX?: number;
 	titleOffsetY?: number;
 	/** Seconds; 0 or absent means "use the plugin-wide interval". */
 	refreshInterval?: number;
-	/** Which ranked board the rank comes from: Flex, Solo/Duo, or the better of both. */
+	/** Board the rank and the statistic lines read; Any Ranked alternates the ranked boards. */
 	playlist?: PlaylistFilter;
-	/** Seconds between the board flips on Any Ranked; ignored by the other playlists. */
+	/** Seconds between the board flips on Any Ranked and between statistic lines (3–60). */
 	rotateSeconds?: number;
 	overridePlayer?: boolean;
 	platform?: string;
@@ -71,8 +77,10 @@ export interface NormalizedRankSettings extends PlayerOverride {
 	accentMode: RankAccentMode;
 	accentColor: string;
 	showIcon: boolean;
-	line1: RankLineContent;
-	line2: RankLineContent;
+	/** Ticked bottom-line statistics, in display order. */
+	stats: InfobarStatContent[];
+	/** Period each statistic line reads. */
+	periods: InfobarStatPeriods;
 	align: RankAlign;
 	titleOffsetX: number;
 	titleOffsetY: number;
@@ -87,8 +95,8 @@ export const DEFAULT_RANK_SETTINGS: NormalizedRankSettings = {
 	accentMode: "plugin",
 	accentColor: "#D9BA87",
 	showIcon: true,
-	line1: "rank",
-	line2: "rp",
+	stats: ["kd"],
+	periods: { kd: "season", "win-rate": "season", "rp-change": "season" },
 	align: "left",
 	titleOffsetX: 0,
 	titleOffsetY: 0,
@@ -140,18 +148,39 @@ function normalizePlaylist(value: unknown): PlaylistFilter {
 		: DEFAULT_RANK_SETTINGS.playlist;
 }
 
+function normalizePeriod(value: unknown, fallback: PeriodId): PeriodId {
+	return typeof value === "string" && (PERIOD_IDS as readonly string[]).includes(value)
+		? (value as PeriodId)
+		: fallback;
+}
+
 function normalizeAccentMode(value: unknown): RankAccentMode {
 	return typeof value === "string" && (RANK_ACCENT_MODES as readonly string[]).includes(value)
 		? (value as RankAccentMode)
 		: DEFAULT_RANK_SETTINGS.accentMode;
 }
 
-function normalizeLineContent(value: unknown, fallback: RankLineContent): RankLineContent {
-	// Removed option: older layouts stored the last-match line here.
-	if (value === "match") return "none";
-	return typeof value === "string" && (RANK_LINE_CONTENTS as readonly string[]).includes(value)
-		? (value as RankLineContent)
-		: fallback;
+/**
+ * Ticked bottom-line statistics, in a fixed order and without duplicates. Older
+ * settings stored statistic names on line1/line2; they are kept as the ticked
+ * list so an existing bar does not lose its statistic line.
+ */
+function normalizeStats(raw: Record<string, unknown>): InfobarStatContent[] {
+	if (Array.isArray(raw.stats)) {
+		const ticked = new Set<InfobarStatContent>();
+		for (const entry of raw.stats) {
+			if (typeof entry === "string" && (INFOBAR_STAT_CONTENTS as readonly string[]).includes(entry)) {
+				ticked.add(entry as InfobarStatContent);
+			}
+		}
+		return INFOBAR_STAT_CONTENTS.filter((content) => ticked.has(content));
+	}
+	const legacy = raw.line1 !== undefined || raw.line2 !== undefined;
+	if (legacy) {
+		const lines = [raw.line1, raw.line2];
+		return INFOBAR_STAT_CONTENTS.filter((content) => lines.includes(content));
+	}
+	return [...DEFAULT_RANK_SETTINGS.stats];
 }
 
 /** Coerces possibly-string settings from the property inspector into valid values. */
@@ -159,14 +188,24 @@ export function normalizeRankSettings(settings: RankInfobarSettings | undefined)
 	const raw: Record<string, unknown> =
 		typeof settings === "object" && settings !== null ? (settings as Record<string, unknown>) : {};
 	const refresh = typeof raw.refreshInterval === "string" ? Number(raw.refreshInterval) : raw.refreshInterval;
+	// The old single period stays the fallback of every statistic line.
+	const legacyPeriod =
+		typeof raw.period === "string" && (PERIOD_IDS as readonly string[]).includes(raw.period)
+			? (raw.period as PeriodId)
+			: undefined;
+	const periodFor = (value: unknown, fallback: PeriodId) => normalizePeriod(value, legacyPeriod ?? fallback);
 	return {
 		backgroundColor: normalizeColor(raw.backgroundColor, DEFAULT_RANK_SETTINGS.backgroundColor),
 		textColor: normalizeColor(raw.textColor, DEFAULT_RANK_SETTINGS.textColor),
 		accentMode: normalizeAccentMode(raw.accentMode),
 		accentColor: normalizeColor(raw.accentColor, DEFAULT_RANK_SETTINGS.accentColor),
 		showIcon: normalizeBoolean(raw.showIcon, DEFAULT_RANK_SETTINGS.showIcon),
-		line1: normalizeLineContent(raw.line1, DEFAULT_RANK_SETTINGS.line1),
-		line2: normalizeLineContent(raw.line2, DEFAULT_RANK_SETTINGS.line2),
+		stats: normalizeStats(raw),
+		periods: {
+			kd: periodFor(raw.kdPeriod, DEFAULT_RANK_SETTINGS.periods.kd),
+			"win-rate": periodFor(raw.winRatePeriod, DEFAULT_RANK_SETTINGS.periods["win-rate"]),
+			"rp-change": periodFor(raw.rpChangePeriod, DEFAULT_RANK_SETTINGS.periods["rp-change"]),
+		},
 		align: normalizeAlign(raw.align),
 		titleOffsetX: normalizeInt(
 			raw.titleOffsetX,

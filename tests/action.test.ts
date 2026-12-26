@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StatsApiClient } from "../src/api/client";
+import { R6RankInfobarAction } from "../src/actions/r6-rank-infobar";
 import { R6StatisticAction } from "../src/actions/r6-statistic";
 import { StatisticsService } from "../src/statistics/service";
-import { configFixture, profileFixture, summaryFixture } from "./fixtures/stats-cc";
+import { configFixture, operatorsFixture, profileFixture, summaryFixture } from "./fixtures/stats-cc";
 import { createFetchMock, jsonResponse } from "./helpers/http";
 
 const PROFILE_ID = "f67508fb-fd32-414e-8c8c-e1dff7b2eb92";
@@ -23,6 +24,10 @@ const sdk = vi.hoisted(() => ({
 
 // Keep the factory free of TypeScript syntax: Vitest hoists it above the
 // transform, so type annotations here would reach the parser as plain JS.
+vi.mock("../src/render/bundled-icons", () => ({
+	bundledIconDataUri: () => "data:image/webp;base64,AAAA",
+}));
+
 vi.mock("@elgato/streamdeck", () => {
 	class SingletonAction {}
 	const action =
@@ -65,6 +70,32 @@ function createKey(id: string): FakeKey {
 		isKey: () => true,
 		isDial: () => false,
 		isNeoInfobar: () => false,
+	};
+}
+
+interface FakeInfobar {
+	id: string;
+	layouts: string[];
+	feedbacks: Array<Record<string, Record<string, unknown>>>;
+	setFeedbackLayout: ReturnType<typeof vi.fn>;
+	setFeedback: ReturnType<typeof vi.fn>;
+	isNeoInfobar: () => boolean;
+}
+
+function createInfobar(id: string): FakeInfobar {
+	const layouts: string[] = [];
+	const feedbacks: Array<Record<string, Record<string, unknown>>> = [];
+	return {
+		id,
+		layouts,
+		feedbacks,
+		setFeedbackLayout: vi.fn(async (layout: string) => {
+			layouts.push(layout);
+		}),
+		setFeedback: vi.fn(async (feedback: Record<string, Record<string, unknown>>) => {
+			feedbacks.push(feedback);
+		}),
+		isNeoInfobar: () => true,
 	};
 }
 
@@ -189,9 +220,13 @@ describe("R6StatisticAction", () => {
 		action.onWillDisappear({ action: key } as never);
 	});
 
-	it("paints the current and peak rank with the name and RP in the title", async () => {
+	it("paints the current and peak rank into the key instead of the Title", async () => {
 		// The rank path asks for the profile and the config together, profile first.
 		const { action } = makeAction([
+			jsonResponse({ body: profileFixture }),
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: profileFixture }),
+			jsonResponse({ body: configFixture }),
 			jsonResponse({ body: profileFixture }),
 			jsonResponse({ body: configFixture }),
 			jsonResponse({ body: profileFixture }),
@@ -200,14 +235,91 @@ describe("R6StatisticAction", () => {
 
 		const key = createKey("key-rank");
 		await action.onWillAppear(appearEvent(key, { metric: "rank" }));
-		expect(key.titles.at(-1)).toBe("Gold II · 3,612 RP");
+		// The Title is cleared: the rank icon and text are fitted inside the key image.
+		expect(key.titles).toEqual([""]);
+		expect(key.images.at(-1)).toContain("data:image/webp;base64,AAAA");
 		expect(key.images.at(-1)).toContain("Gold II");
+		expect(key.images.at(-1)).toContain("3,612 RP");
 
 		await action.onDidReceiveSettings(settingEvent(key, { metric: "peak-rank" }));
-		expect(key.titles.at(-1)).toBe("Champion I · 4,508 RP");
+		expect(key.images.at(-1)).toContain("data:image/webp;base64,AAAA");
 		expect(key.images.at(-1)).toContain("Champion I");
+		expect(key.images.at(-1)).toContain("4,508 RP");
+
+		// The Display menu keeps the rank icon and chooses the text under it.
+		await action.onDidReceiveSettings(settingEvent(key, { metric: "rank", rankDisplay: "rank" }));
+		expect(key.images.at(-1)).toContain("data:image/webp;base64,AAAA");
+		expect(key.images.at(-1)).toContain("Gold II");
+		expect(key.images.at(-1)).not.toContain("3,612");
+
+		await action.onDidReceiveSettings(settingEvent(key, { metric: "rank", rankDisplay: "rp" }));
+		expect(key.images.at(-1)).toContain("data:image/webp;base64,AAAA");
+		expect(key.images.at(-1)).toContain("3,612");
+		expect(key.images.at(-1)).not.toContain("Gold II");
+
+		// The icon-only option still draws the artwork, without text.
+		await action.onDidReceiveSettings(settingEvent(key, { metric: "rank", rankDisplay: "badge" }));
+		expect(key.images.at(-1)).toContain("data:image/webp;base64,AAAA");
+		expect(key.images.at(-1)).not.toContain("Gold II");
+		expect(key.images.at(-1)).not.toContain("3,612");
+		expect(key.titles).toEqual([""]);
 
 		action.onWillDisappear({ action: key } as never);
+	});
+
+	it("paints the most played attacker and defender with the operator icon, statistic and playlist label", async () => {
+		const { action, mock } = makeAction([
+			jsonResponse({ body: configFixture }),
+			jsonResponse({ body: operatorsFixture }),
+		]);
+
+		const key = createKey("key-operator");
+		await action.onWillAppear(appearEvent(key, { metric: "attack-operator", playlist: "ranked" }));
+		// The operator name is replaced by the operator icon, one statistic and the playlist label.
+		expect(key.images.at(-1)).toContain("<g transform=");
+		expect(key.images.at(-1)).toContain("K/D 0.83");
+		expect(key.images.at(-1)).toContain("FLEX");
+		expect(key.images.at(-1)).not.toContain("Winrate");
+		expect(key.images.at(-1)).not.toContain("Thermite");
+		expect(key.titles).toEqual([]);
+
+		// Both keys share the cached operator response; only the side changes.
+		await action.onDidReceiveSettings(settingEvent(key, { metric: "defense-operator", playlist: "ranked" }));
+		expect(key.images.at(-1)).toContain("<g transform=");
+		expect(key.images.at(-1)).toContain("K/D 1.04");
+		expect(key.images.at(-1)).toContain("FLEX");
+		expect(key.images.at(-1)).not.toContain("Bandit");
+		expect(mock.callCount).toBe(2);
+
+		action.onWillDisappear({ action: key } as never);
+	});
+
+	it("cycles an operator key through K/D, winrate and rounds played", async () => {
+		vi.useFakeTimers();
+		try {
+			const { action } = makeAction([jsonResponse({ body: configFixture }), jsonResponse({ body: operatorsFixture })]);
+
+			const key = createKey("key-operator-cycle");
+			await action.onWillAppear(appearEvent(key, { metric: "attack-operator", playlist: "ranked", rotateSeconds: 3 }));
+			expect(key.images.at(-1)).toContain("K/D 0.83");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("Winrate 53.3%");
+			expect(key.images.at(-1)).toContain("FLEX");
+			expect(key.images.at(-1)).not.toContain("K/D");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("Rounds 45");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("K/D 0.83");
+
+			action.onWillDisappear({ action: key } as never);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("paints the season RP as a number with the board caption", async () => {
@@ -245,17 +357,18 @@ describe("R6StatisticAction", () => {
 			const key = createKey("key-rank-rotate");
 			await action.onWillAppear(appearEvent(key, { metric: "rank", playlist: "any-ranked" }));
 			expect(key.images.at(-1)).toContain("Gold II");
-			// Any Ranked names the playlist on screen: the badge alone cannot.
-			expect(key.titles.at(-1)).toBe("FLEX · Gold II · 3,612 RP");
+			// Any Ranked names the board on screen before the RP.
+			expect(key.images.at(-1)).toContain("FLEX · 3,612 RP");
+			expect(key.titles).toEqual([""]);
 
 			// Flex then Solo/Duo, every five seconds, without another request.
 			await vi.advanceTimersByTimeAsync(5000);
 			expect(key.images.at(-1)).toContain("Champion I");
-			expect(key.titles.at(-1)).toBe("SOLO/DUO · Champion I · 1,204 RP");
+			expect(key.images.at(-1)).toContain("S/D · 1,204 RP");
 
 			await vi.advanceTimersByTimeAsync(5000);
 			expect(key.images.at(-1)).toContain("Gold II");
-			expect(key.titles.at(-1)).toBe("FLEX · Gold II · 3,612 RP");
+			expect(key.images.at(-1)).toContain("FLEX · 3,612 RP");
 
 			action.onWillDisappear({ action: key } as never);
 		} finally {
@@ -275,7 +388,7 @@ describe("R6StatisticAction", () => {
 
 			await vi.advanceTimersByTimeAsync(5000);
 			expect(key.images.at(-1)).toContain("1,204");
-			expect(key.images.at(-1)).toContain("SOLO/DUO");
+			expect(key.images.at(-1)).toContain("S/D");
 
 			// A number leaves the Title to other metrics, rotating or not.
 			expect(key.titles).toEqual([]);
@@ -308,7 +421,7 @@ describe("R6StatisticAction", () => {
 
 			await vi.advanceTimersByTimeAsync(3000);
 			expect(key.images.at(-1)).toContain("1.00");
-			expect(key.images.at(-1)).toContain("SOLO/DUO");
+			expect(key.images.at(-1)).toContain("S/D");
 
 			await vi.advanceTimersByTimeAsync(3000);
 			expect(key.images.at(-1)).toContain("1.42");
@@ -354,6 +467,115 @@ describe("R6StatisticAction", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		expect(key.setImage.mock.calls.length).toBe(imagesAtDisappear);
+	});
+
+	it("cycles the operator on Any Ranked through each playlist's statistics", async () => {
+		vi.useFakeTimers();
+		try {
+			const soloOnly = operatorsFixture.filter((row) => row.operator === "ace");
+			const legendOnly = soloOnly.map((row) => ({ ...row, kills: 10, deaths: 20 }));
+			const { action, mock } = makeAction([
+				jsonResponse({ body: configFixture }),
+				jsonResponse({ body: operatorsFixture }),
+				jsonResponse({ body: soloOnly }),
+				jsonResponse({ body: legendOnly }),
+			]);
+
+			const key = createKey("key-operator-rotate");
+			await action.onWillAppear(
+				appearEvent(key, { metric: "attack-operator", playlist: "any-ranked", rotateSeconds: 3 }),
+			);
+			expect(key.images.at(-1)).toContain("K/D 0.83");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("Winrate 53.3%");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("Rounds 45");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			// The Solo/Duo playlist repeats the same cycle for its own operator.
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("K/D 1.33");
+			expect(key.images.at(-1)).toContain("S/D");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("Winrate 73.3%");
+			expect(key.images.at(-1)).toContain("S/D");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("Rounds 30");
+			expect(key.images.at(-1)).toContain("S/D");
+
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("K/D 0.50");
+			expect(key.images.at(-1)).toContain("LEGEND");
+
+			// After the Legend board the cycle returns to Flex.
+			for (let step = 0; step < 3; step += 1) await vi.advanceTimersByTimeAsync(3000);
+			expect(key.images.at(-1)).toContain("K/D 0.83");
+			expect(key.images.at(-1)).toContain("FLEX");
+
+			// One config request and one operator request per ranked playlist, then nothing per flip.
+			expect(mock.callCount).toBe(4);
+
+			action.onWillDisappear({ action: key } as never);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("shows the rank name on top and cycles the ticked statistics on the bottom line", async () => {
+		vi.useFakeTimers();
+		try {
+			const mock = createFetchMock([
+				jsonResponse({ body: profileFixture }),
+				jsonResponse({ body: configFixture }),
+				// 24-hour window shared by K/D and Winrate, then the 7-day window of RP gained/lost.
+				jsonResponse({ body: summaryFixture }),
+				jsonResponse({ body: { ...summaryFixture, rank_points_delta: -37 } }),
+			]);
+			const client = new StatsApiClient({ fetchImpl: mock.fetchImpl, sleep: async () => undefined });
+			const service = new StatisticsService(client, { now: () => NOW, maxMatchPages: 2 });
+			sdk.settings.getGlobalSettings.mockResolvedValue({ profileId: PROFILE_ID });
+			const action = new R6RankInfobarAction({ client, service });
+			const bar = createInfobar("infobar-stats");
+
+			await action.onWillAppear(
+				appearEvent(bar as never, {
+					playlist: "ranked",
+					stats: ["kd", "win-rate", "rp-change"],
+					kdPeriod: "24h",
+					winRatePeriod: "24h",
+					rpChangePeriod: "7d",
+					rotateSeconds: 5,
+				}),
+			);
+			const first = bar.feedbacks.at(-1);
+			expect(first?.title?.value).toBe("Gold II");
+			expect(first?.subtitle?.value).toBe("K/D 1.42 | 24H");
+			expect(first?.icon?.value).toBe("imgs/ranks/v7-gold-ii.webp");
+
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(bar.feedbacks.at(-1)?.title?.value).toBe("Gold II");
+			expect(bar.feedbacks.at(-1)?.subtitle?.value).toBe("Winrate 60.0% | 24H");
+
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(bar.feedbacks.at(-1)?.title?.value).toBe("Gold II");
+			expect(bar.feedbacks.at(-1)?.subtitle?.value).toBe("RP Lost: -37 | 7D");
+
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(bar.feedbacks.at(-1)?.subtitle?.value).toBe("K/D 1.42 | 24H");
+
+			// Nothing is fetched per flip: the faces come from data already held.
+			expect(mock.callCount).toBe(4);
+
+			action.onWillDisappear({ action: bar } as never);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("answers property inspector requests with the shared context", async () => {

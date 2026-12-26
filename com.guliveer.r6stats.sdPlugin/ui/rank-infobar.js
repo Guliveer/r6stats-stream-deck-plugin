@@ -10,8 +10,10 @@
 		textColor: "#ffffff",
 		accentColor: "#d9ba87",
 		accentMode: "plugin",
-		line1: "rank",
-		line2: "rp",
+		stats: ["kd"],
+		kdPeriod: "season",
+		winRatePeriod: "season",
+		rpChangePeriod: "season",
 		align: "left",
 		titleOffsetX: 0,
 		titleOffsetY: 0,
@@ -24,10 +26,12 @@
 	const MIN_ROTATE_SECONDS = 3;
 	const MAX_ROTATE_SECONDS = 60;
 
-	/** The info bar shows a rank, so only the ranked boards are offered. */
-	const PLAYLISTS = ["ranked", "ranked-solo", "legend-division", "any-ranked"];
+	/** Every playlist filter the statistic keys offer, in the same order. */
+	const PLAYLISTS = ["all", "ranked", "ranked-solo", "legend-division", "any-ranked", "quick-match", "unranked"];
 
-	const LINE_CONTENTS = ["rank", "rp", "none"];
+	const STAT_CONTENTS = ["kd", "win-rate", "rp-change"];
+
+	const PERIODS = ["6h", "12h", "24h", "today", "7d", "30d", "season"];
 
 	const elements = {
 		backgroundColor: U.el("backgroundColor"),
@@ -38,8 +42,12 @@
 		accentColor: U.el("accentColor"),
 		resetAccent: U.el("resetAccent"),
 		showIcon: U.el("showIcon"),
-		line1: U.el("line1"),
-		line2: U.el("line2"),
+		statKd: U.el("statKd"),
+		statWinRate: U.el("statWinRate"),
+		statRpChange: U.el("statRpChange"),
+		kdPeriod: U.el("kdPeriod"),
+		winRatePeriod: U.el("winRatePeriod"),
+		rpChangePeriod: U.el("rpChangePeriod"),
 		align: U.el("align"),
 		titleOffsetX: U.el("titleOffsetX"),
 		titleOffsetY: U.el("titleOffsetY"),
@@ -80,11 +88,45 @@
 		elements.overrideFields.hidden = !visible;
 	}
 
-	/** The rotation interval only matters while Any Ranked is selected. */
+	function statBoxes() {
+		return [
+			["kd", elements.statKd],
+			["win-rate", elements.statWinRate],
+			["rp-change", elements.statRpChange],
+		];
+	}
+
+	function checkedStats() {
+		return STAT_CONTENTS.filter((content) => {
+			const entry = statBoxes().find(([value]) => value === content);
+			return entry ? entry[1].checked : false;
+		});
+	}
+
+	/** The rotation interval matters on Any Ranked and while two or more statistics cycle. */
 	function applyRotationVisibility() {
-		const rotating = elements.playlist.value === "any-ranked";
+		const rotating = elements.playlist.value === "any-ranked" || checkedStats().length >= 2;
 		elements.rotationSection.hidden = !rotating;
 		elements.rotateSeconds.disabled = !rotating;
+	}
+
+	/** Ticked statistics from the saved settings, with older line choices migrated. */
+	function savedStats(settings) {
+		if (Array.isArray(settings.stats)) {
+			return STAT_CONTENTS.filter((content) => settings.stats.includes(content));
+		}
+		if (settings.line1 !== undefined || settings.line2 !== undefined) {
+			const lines = [settings.line1, settings.line2];
+			return STAT_CONTENTS.filter((content) => lines.includes(content));
+		}
+		return [...DEFAULTS.stats];
+	}
+
+	/** Period of one statistic: its own value, else the old single period, else the default. */
+	function savedPeriod(value, fallback, legacyPeriod) {
+		if (PERIODS.includes(value)) return value;
+		if (legacyPeriod) return legacyPeriod;
+		return fallback;
 	}
 
 	function applyActionSettings(settings) {
@@ -98,13 +140,14 @@
 		elements.accentColor.value = U.hexOr(actionSettings.accentColor, DEFAULTS.accentColor);
 		elements.accentColor.disabled = accentMode !== "custom";
 		elements.showIcon.checked = actionSettings.showIcon !== false;
-		// "match" was removed as a line option; keep the other two lines where they were.
-		const lineValue = (value, fallback) => {
-			if (value === "match") return "none";
-			return LINE_CONTENTS.includes(value) ? value : fallback;
-		};
-		elements.line1.value = lineValue(actionSettings.line1, DEFAULTS.line1);
-		elements.line2.value = lineValue(actionSettings.line2, DEFAULTS.line2);
+		const stats = savedStats(actionSettings);
+		const legacyPeriod = PERIODS.includes(actionSettings.period) ? actionSettings.period : null;
+		elements.statKd.checked = stats.includes("kd");
+		elements.statWinRate.checked = stats.includes("win-rate");
+		elements.statRpChange.checked = stats.includes("rp-change");
+		elements.kdPeriod.value = savedPeriod(actionSettings.kdPeriod, DEFAULTS.kdPeriod, legacyPeriod);
+		elements.winRatePeriod.value = savedPeriod(actionSettings.winRatePeriod, DEFAULTS.winRatePeriod, legacyPeriod);
+		elements.rpChangePeriod.value = savedPeriod(actionSettings.rpChangePeriod, DEFAULTS.rpChangePeriod, legacyPeriod);
 		elements.align.value = ["left", "center", "right"].includes(actionSettings.align)
 			? actionSettings.align
 			: DEFAULTS.align;
@@ -126,14 +169,16 @@
 	}
 
 	function collectActionSettings() {
-		return Object.assign({}, actionSettings, {
+		const collected = Object.assign({}, actionSettings, {
 			backgroundColor: elements.backgroundColor.value,
 			textColor: elements.textColor.value,
 			accentMode: elements.accentMode.value,
 			accentColor: elements.accentColor.value,
 			showIcon: elements.showIcon.checked,
-			line1: elements.line1.value,
-			line2: elements.line2.value,
+			stats: checkedStats(),
+			kdPeriod: elements.kdPeriod.value,
+			winRatePeriod: elements.winRatePeriod.value,
+			rpChangePeriod: elements.rpChangePeriod.value,
 			align: elements.align.value,
 			titleOffsetX: Number.parseInt(elements.titleOffsetX.value, 10) || 0,
 			titleOffsetY: Number.parseInt(elements.titleOffsetY.value, 10) || 0,
@@ -148,6 +193,11 @@
 			profileId: actionSettings.profileId || "",
 			profileName: actionSettings.profileName || "",
 		});
+		// The old per-line choices are replaced by `stats`; drop them from the saved settings.
+		delete collected.line1;
+		delete collected.line2;
+		delete collected.period;
+		return collected;
 	}
 
 	let saveTimer = null;
@@ -228,8 +278,12 @@
 		elements.accentMode,
 		elements.accentColor,
 		elements.showIcon,
-		elements.line1,
-		elements.line2,
+		elements.statKd,
+		elements.statWinRate,
+		elements.statRpChange,
+		elements.kdPeriod,
+		elements.winRatePeriod,
+		elements.rpChangePeriod,
 		elements.align,
 		elements.titleOffsetX,
 		elements.titleOffsetY,
@@ -247,6 +301,7 @@
 	}
 
 	elements.playlist.addEventListener("change", applyRotationVisibility);
+	for (const [, box] of statBoxes()) box.addEventListener("change", applyRotationVisibility);
 
 	elements.resetBackground.addEventListener("click", () => {
 		elements.backgroundColor.value = DEFAULTS.backgroundColor;

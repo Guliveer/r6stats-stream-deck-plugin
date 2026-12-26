@@ -27,6 +27,8 @@
 						<option value="peak-rank">Peak rank</option>
 						<option value="current-rp">Current RP</option>
 						<option value="peak-rp">Peak RP</option>
+						<option value="attack-operator">Most played attacker</option>
+						<option value="defense-operator">Most played defender</option>
 					</sdpi-select>
 				</sdpi-item>
 
@@ -59,8 +61,9 @@
 						<input id="rotateSeconds" type="number" class="pi-input" min="3" max="60" step="1" placeholder="5" />
 					</sdpi-item>
 					<p class="pi-note">
-						Seconds between the boards on Any Ranked (3–60): Flex, Solo/Duo and Legend are shown one at a time. Boards
-						without data for the statistic are skipped.
+						Seconds between the faces a key cycles through (3–60): the ranked boards on Any Ranked, and the K/D, Winrate
+						and Rounds played statistics on most played operator keys. Boards without data for the statistic are
+						skipped.
 					</p>
 				</div>
 
@@ -69,6 +72,15 @@
 						<option value="value">Value only</option>
 						<option value="label-value" selected>Label + value</option>
 						<option id="displayGaugeOption" value="gauge">Gauge ring</option>
+					</select>
+				</sdpi-item>
+
+				<sdpi-item id="rankDisplayItem" label="Display" hidden>
+					<select id="rankDisplay" class="pi-input">
+						<option value="badge">Icon only</option>
+						<option value="both" selected>Icon + rank + RP</option>
+						<option value="rank">Icon + rank name</option>
+						<option value="rp">Icon + RP points</option>
 					</select>
 				</sdpi-item>
 
@@ -98,9 +110,13 @@
 					</p>
 				</div>
 				<p class="pi-note" id="rankNote" hidden>
-					Rank statistics always write the rank name and its RP into the key's Title, replacing what is there. The
-					playlist picks the rank board: Flex, Solo/Duo or Legend, which each keep their own rank and points, while Any
-					Ranked shows the best of them.
+					The rank icon is always at the top; Display picks the rank name and/or RP text below it. The playlist sets the
+					board, and Any Ranked cycles every board you are placed on.
+				</p>
+				<p class="pi-note" id="operatorNote" hidden>
+					Most played attacker and defender keys draw the operator icon at the top centre of the key. K/D, Winrate and
+					Rounds played are shown one at a time and cycle every Rotate every seconds, with the playlist label on the
+					bottom line. With Any Ranked the cycle runs through each ranked playlist in turn. Text shrinks to fit the key.
 				</p>
 
 				<sdpi-item label="Background">

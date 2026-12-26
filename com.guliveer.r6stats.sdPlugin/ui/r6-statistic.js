@@ -10,6 +10,8 @@
 	const RANK_METRICS = ["rank", "peak-rank"];
 	/** The same season records as numbers: no period, but the display style still applies. */
 	const RP_METRICS = ["current-rp", "peak-rp"];
+	/** Most played operator per side: season-only like the rank records. */
+	const OPERATOR_METRICS = ["attack-operator", "defense-operator"];
 	/** Labels and documented order of the statistics the "next statistic" step walks. */
 	const METRIC_NAMES = {
 		kd: "K/D ratio",
@@ -26,6 +28,8 @@
 		"peak-rank": "Peak rank",
 		"current-rp": "Current RP",
 		"peak-rp": "Peak RP",
+		"attack-operator": "Most played attacker",
+		"defense-operator": "Most played defender",
 	};
 	const METRIC_IDS = Object.keys(METRIC_NAMES);
 	/** Bounds of the per-key rotation interval while Any Ranked is selected. */
@@ -49,13 +53,16 @@
 		status: document.getElementById("status"),
 		pressAction: document.getElementById("pressAction"),
 		displayStyle: document.getElementById("displayStyle"),
+		rankDisplay: document.getElementById("rankDisplay"),
 		periodItem: document.getElementById("periodItem"),
 		playlistItem: document.getElementById("playlistItem"),
 		rotationSection: document.getElementById("rotationSection"),
 		rotateSeconds: document.getElementById("rotateSeconds"),
 		displayItem: document.getElementById("displayItem"),
+		rankDisplayItem: document.getElementById("rankDisplayItem"),
 		displayGaugeOption: document.getElementById("displayGaugeOption"),
 		rankNote: document.getElementById("rankNote"),
+		operatorNote: document.getElementById("operatorNote"),
 		pressPeriodOption: document.getElementById("pressPeriodOption"),
 		pressPlaylistOption: document.getElementById("pressPlaylistOption"),
 		pressDisplayOption: document.getElementById("pressDisplayOption"),
@@ -223,7 +230,8 @@
 	function applyPressAction() {
 		const field = Array.isArray(currentSettings.cycleFields) ? currentSettings.cycleFields[0] : undefined;
 		const metric = typeof currentSettings.metric === "string" ? currentSettings.metric : "kd";
-		const usable = RANK_METRICS.includes(metric) ? ["refresh", "metric", "playlist"] : null;
+		const fixedFace = RANK_METRICS.includes(metric) || OPERATOR_METRICS.includes(metric);
+		const usable = fixedFace ? ["refresh", "metric", "playlist"] : null;
 		const value = currentSettings.pressCycle === true && typeof field === "string" ? field : "refresh";
 		elements.pressAction.value = usable && !usable.includes(value) ? "refresh" : value;
 	}
@@ -241,32 +249,43 @@
 	}
 
 	/**
-	 * Hides controls the selected statistic cannot use: rank keys ignore period and
-	 * display style, and only a few statistics can be drawn as a gauge ring. Their
-	 * playlist stays visible because it selects the Ranked Flex or Solo/Duo board.
+	 * Hides controls the selected statistic cannot use: rank and operator keys pick
+	 * their text on the Display menu instead of a layout, and only a few statistics
+	 * can be drawn as a gauge ring. The playlist stays visible because it selects
+	 * the Ranked Flex or Solo/Duo board.
 	 */
 	function applySupport(settings) {
 		const metric = typeof settings.metric === "string" ? settings.metric : "kd";
 		const rank = RANK_METRICS.includes(metric);
-		const seasonOnly = rank || RP_METRICS.includes(metric);
+		const operator = OPERATOR_METRICS.includes(metric);
+		const seasonOnly = rank || RP_METRICS.includes(metric) || operator;
 		const gaugeMetric = GAUGE_METRICS.includes(metric);
+		const fixedFace = rank || operator;
 		elements.periodItem.hidden = seasonOnly;
-		// Every statistic rotates on Any Ranked, so the interval shows for all of them.
-		const rotating = settings.playlist === "any-ranked";
+		// Operator keys always cycle their statistics; other statistics rotate on Any Ranked.
+		const rotating = settings.playlist === "any-ranked" || operator;
 		elements.rotationSection.hidden = !rotating;
 		elements.rotateSeconds.disabled = !rotating;
 		const seconds = Number(settings.rotateSeconds);
 		elements.rotateSeconds.value = String(Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_ROTATE_SECONDS);
-		elements.displayItem.hidden = rank;
+		elements.displayItem.hidden = fixedFace;
+		elements.rankDisplayItem.hidden = !rank;
 		elements.rankNote.hidden = !rank;
+		elements.operatorNote.hidden = !operator;
 		elements.displayGaugeOption.hidden = !gaugeMetric;
 		elements.displayGaugeOption.disabled = !gaugeMetric;
 		elements.pressPeriodOption.hidden = seasonOnly;
-		elements.pressDisplayOption.hidden = rank;
+		elements.pressDisplayOption.hidden = fixedFace;
 
 		const field = Array.isArray(settings.cycleFields) ? settings.cycleFields[0] : undefined;
-		const unsupportedPress = rank && settings.pressCycle === true && ["period", "displayStyle"].includes(field);
+		const unsupportedPress = fixedFace && settings.pressCycle === true && ["period", "displayStyle"].includes(field);
 		if (unsupportedPress) void saveActionSettings({ pressCycle: false, cycleFields: [] });
+	}
+
+	/** Rank keys choose the icon-only, rank name, RP or both on the Display menu. */
+	function applyRankDisplay(settings) {
+		const value = typeof settings.rankDisplay === "string" ? settings.rankDisplay : "both";
+		elements.rankDisplay.value = ["badge", "both", "rank", "rp"].includes(value) ? value : "both";
 	}
 
 	/** The gauge section only appears where the key can actually draw a ring. */
@@ -285,6 +304,7 @@
 			}
 		}
 		elements.displayStyle.value = style;
+		applyRankDisplay(settings);
 		const applicable = style === "gauge" && GAUGE_METRICS.includes(metric);
 		elements.gaugeSection.hidden = !applicable;
 		elements.gaugeBounds.hidden = !applicable || !custom;
@@ -439,6 +459,10 @@
 
 	elements.displayStyle.addEventListener("change", () => {
 		void saveActionSettings({ displayStyle: elements.displayStyle.value }).then(() => applyGauge(currentSettings));
+	});
+
+	elements.rankDisplay.addEventListener("change", () => {
+		void saveActionSettings({ rankDisplay: elements.rankDisplay.value });
 	});
 
 	elements.pressAction.addEventListener("change", () => {

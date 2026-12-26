@@ -30,6 +30,21 @@ export interface KeyGauge {
 	max: number;
 }
 
+/** Icon painted at the top centre of a key, above the bottom lines. */
+export interface KeyIcon {
+	/** Bitmap source such as a WebP data URI, drawn with an SVG image element. */
+	dataUri?: string;
+	/** Inline vector icon, drawn as paths transformed into the icon box. */
+	vector?: { viewBox: string; content: string };
+}
+
+/** One centred text line under a key's icon. */
+export interface KeyLine {
+	text: string;
+	/** `title` is bold and bright; `caption` is smaller and muted. */
+	role: "title" | "caption";
+}
+
 export interface KeyView {
 	label: string;
 	value: string;
@@ -48,8 +63,16 @@ export interface KeyView {
 	rangeMissing?: boolean;
 	/** Numeric value behind `value`, used by the motion system. */
 	numeric?: KeyNumber;
+	/** Smallest font size the value may shrink to before it scrolls. */
+	valueMinimum?: number;
+	/** Shrink every run (label, value and caption) until it fits, never scroll. */
+	fitText?: boolean;
 	/** One frame of post-change feedback: the value is tinted briefly. */
 	direction?: "up" | "down";
+	/** Icon top-centre of the key; when set, the bottom text uses `lines`. */
+	icon?: KeyIcon;
+	/** Bottom-centre text lines of an icon key, top to bottom. */
+	lines?: KeyLine[];
 }
 
 export interface KeyBounds {

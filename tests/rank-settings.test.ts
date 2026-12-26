@@ -21,8 +21,10 @@ describe("normalizeRankSettings", () => {
 				accentMode: "custom",
 				accentColor: "#00ff00",
 				showIcon: false,
-				line1: "rp",
-				line2: "rank",
+				stats: ["rp-change", "kd"],
+				kdPeriod: "7d",
+				winRatePeriod: "24h",
+				rpChangePeriod: "30d",
 				align: "right",
 				titleOffsetX: 12,
 				titleOffsetY: -3,
@@ -35,8 +37,8 @@ describe("normalizeRankSettings", () => {
 			accentMode: "custom",
 			accentColor: "#00ff00",
 			showIcon: false,
-			line1: "rp",
-			line2: "rank",
+			stats: ["kd", "rp-change"],
+			periods: { kd: "7d", "win-rate": "24h", "rp-change": "30d" },
 			align: "right",
 			titleOffsetX: 12,
 			titleOffsetY: -3,
@@ -78,10 +80,28 @@ describe("normalizeRankSettings", () => {
 		expect(normalizeRankSettings({ titleOffsetY: 400 }).titleOffsetY).toBe(10);
 	});
 
-	it("keeps a known playlist and falls back to Ranked Flex", () => {
+	it("keeps any known playlist, including the casual queues, and falls back to Ranked Flex", () => {
 		expect(normalizeRankSettings({ playlist: "any-ranked" }).playlist).toBe("any-ranked");
-		expect(normalizeRankSettings({ playlist: "quick-match" as never }).playlist).toBe("ranked");
+		expect(normalizeRankSettings({ playlist: "quick-match" }).playlist).toBe("quick-match");
+		expect(normalizeRankSettings({ playlist: "all" }).playlist).toBe("all");
+		expect(normalizeRankSettings({ playlist: "bogus" as never }).playlist).toBe("ranked");
 		expect(normalizeRankSettings({}).playlist).toBe("ranked");
+	});
+
+	it("keeps a known period for each statistic line and defaults to the current season", () => {
+		expect(normalizeRankSettings({}).periods).toEqual({
+			kd: "season",
+			"win-rate": "season",
+			"rp-change": "season",
+		});
+		expect(normalizeRankSettings({ kdPeriod: "7d" }).periods).toMatchObject({ kd: "7d", "rp-change": "season" });
+		expect(normalizeRankSettings({ rpChangePeriod: "24h" }).periods["rp-change"]).toBe("24h");
+		expect(normalizeRankSettings({ period: "7d" }).periods).toEqual({
+			kd: "7d",
+			"win-rate": "7d",
+			"rp-change": "7d",
+		});
+		expect(normalizeRankSettings({ period: "forever" as never }).periods.kd).toBe("season");
 	});
 
 	it("keeps the rotation interval inside 3–60 seconds, defaulting to 5", () => {
@@ -98,19 +118,18 @@ describe("normalizeRankSettings", () => {
 		expect(normalizeRankSettings({ accentMode: "rainbow" as never }).accentMode).toBe("plugin");
 	});
 
-	it("keeps known line contents and falls back on unknown ones per line", () => {
-		expect(normalizeRankSettings({ line1: "rp", line2: "rank" })).toMatchObject({
-			line1: "rp",
-			line2: "rank",
-		});
-		expect(normalizeRankSettings({ line2: "bogus" as never })).toMatchObject({
-			line1: "rank",
-			line2: "rp",
-		});
+	it("keeps the ticked statistics in a fixed order without duplicates", () => {
+		expect(normalizeRankSettings({ stats: ["win-rate", "kd", "win-rate"] }).stats).toEqual(["kd", "win-rate"]);
+		expect(normalizeRankSettings({ stats: [] }).stats).toEqual([]);
+		expect(normalizeRankSettings({ stats: ["bogus", "rp-change"] as never }).stats).toEqual(["rp-change"]);
+		expect(normalizeRankSettings({}).stats).toEqual(["kd"]);
 	});
 
-	it("drops the removed third line", () => {
-		expect(normalizeRankSettings({ line3: "rp" } as never)).toEqual(DEFAULT_RANK_SETTINGS);
+	it("migrates the old line choices into the ticked statistics", () => {
+		expect(normalizeRankSettings({ line1: "kd", line2: "win-rate" }).stats).toEqual(["kd", "win-rate"]);
+		expect(normalizeRankSettings({ line1: "rank", line2: "rp" }).stats).toEqual([]);
+		expect(normalizeRankSettings({ line1: "rp-change" }).stats).toEqual(["rp-change"]);
+		expect(normalizeRankSettings({ line2: "bogus" as never }).stats).toEqual([]);
 	});
 
 	it("validates colours", () => {

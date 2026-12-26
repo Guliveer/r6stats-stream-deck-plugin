@@ -1,9 +1,11 @@
-import type { NormalizedRankSettings, RankLineContent } from "../settings/rank-settings";
+import type { InfobarStatContent, NormalizedRankSettings } from "../settings/rank-settings";
 import { resolveAccentColor } from "../settings/rank-settings";
+import { PERIOD_LABELS, type PeriodId } from "../settings/types";
 import type { InfobarLayoutOptions } from "./infobar-layout";
 import { infobarGeometry } from "./infobar-layout";
-import { rankTierColor, rankIconRelativePath, type CurrentRank, type RankBoard } from "../statistics/ranks";
-import { formatCount } from "./format";
+import { rankTierColor, rankIconRelativePath, type CurrentRank } from "../statistics/ranks";
+import type { MetricResult } from "../statistics/metrics";
+import { formatMetricValue } from "./format";
 
 /** Static layouts kept as a fallback when the generated file cannot be written. */
 export const RANK_LAYOUT_WITH_ICON = "layouts/rank-with-icon.json";
@@ -17,10 +19,66 @@ export interface RankFeedbackInput {
 	settings: NormalizedRankSettings;
 	state: RankFeedbackState;
 	rank?: CurrentRank | null;
+	/** Text of the bottom statistic line, already formatted for the bar. */
+	statLine?: string;
 	/** User-facing reason shown under the headline for errors and setup states. */
 	message?: string;
 	/** Plugin-wide accent (`rank` or a hex colour). */
 	pluginAccent?: string;
+}
+
+const STAT_LINE_LABELS: Record<InfobarStatContent, string> = {
+	kd: "K/D",
+	"win-rate": "Winrate",
+	"rp-change": "RP",
+};
+
+/** Short period tag on a statistic line: `Season`, `24H`, `7D`. */
+function periodTag(period: PeriodId): string {
+	return period === "season" ? "Season" : PERIOD_LABELS[period];
+}
+
+/**
+ * Formats one statistic line from its metric result and period: `K/D 1.42 | Season`,
+ * `Winrate 60.0% | 7D`, `RP Gained: +150 | 7D`, `RP Lost: -120 | 24H`. A missing value
+ * stays readable instead of showing a broken number.
+ */
+export function formatStatLine(
+	content: InfobarStatContent,
+	result: MetricResult | undefined,
+	period: PeriodId,
+): string {
+	const tag = periodTag(period);
+	const withPeriod = (line: string): string => `${line} | ${tag}`;
+	if (content === "rp-change") {
+		if (!result) return withPeriod("RP —");
+		if (!result.ok) {
+			switch (result.reason) {
+				case "unsupported-playlist":
+				case "insufficient-data":
+					return withPeriod("RP N/A");
+				default:
+					return withPeriod("RP —");
+			}
+		}
+		if (result.value.kind !== "delta") return withPeriod("RP —");
+		const amount = formatMetricValue(result.value);
+		if (result.value.value > 0) return withPeriod(`RP Gained: ${amount}`);
+		if (result.value.value < 0) return withPeriod(`RP Lost: ${amount}`);
+		return withPeriod(`RP ${amount}`);
+	}
+	const label = STAT_LINE_LABELS[content];
+	if (!result) return withPeriod(`${label} —`);
+	if (!result.ok) {
+		switch (result.reason) {
+			case "unsupported-playlist":
+			case "insufficient-data":
+				return withPeriod(`${label} N/A`);
+			default:
+				return withPeriod(`${label} —`);
+		}
+	}
+	return withPeriod(`${label} ${formatMetricValue(result.value)}`);
 }
 
 export interface RankPresentation {
@@ -31,6 +89,7 @@ export interface RankPresentation {
 	feedback: Record<string, unknown>;
 }
 
+/** Top line: always the rank name; setup, loading and error states keep their own headline. */
 function titleFor(input: RankFeedbackInput): string {
 	switch (input.state) {
 		case "loading":
@@ -44,8 +103,8 @@ function titleFor(input: RankFeedbackInput): string {
 	}
 }
 
-/** Second line of a loading, setup or error state: the reason under the headline. */
-function messageFor(input: RankFeedbackInput): string {
+/** Bottom line: the current statistic line, or the reason under a setup/error headline. */
+function subtitleFor(input: RankFeedbackInput): string {
 	switch (input.state) {
 		case "loading":
 			return "";
@@ -54,55 +113,8 @@ function messageFor(input: RankFeedbackInput): string {
 		case "error":
 			return input.message ?? "Check the plugin settings";
 		default:
-			return "";
+			return input.statLine ?? "";
 	}
-}
-
-/**
- * Board name shown before the rank points. The bar is 232 px wide, so Solo/Duo
- * is abbreviated to fit next to the points; the menus keep the full name.
- */
-const RANK_BOARD_LABELS: Record<RankBoard, string> = { flex: "Flex", solo: "S/D", legend: "Legend" };
-
-/** The `rp` line: the board the rank came from, then its rank points. */
-function rpFor(input: RankFeedbackInput): string {
-	const { rank } = input;
-	const points = rank?.points;
-	const parts: string[] = [];
-	if (rank?.board && points !== null && points !== undefined) {
-		parts.push(RANK_BOARD_LABELS[rank.board], `${formatCount(points)} RP`);
-	}
-	if (parts.length === 0 && rank && !rank.slug) return "Place this season";
-	return parts.join(" · ");
-}
-
-/** Text of one configured line; empty means the line is not painted at all. */
-function lineText(content: RankLineContent, input: RankFeedbackInput): string {
-	if (input.state !== "ready") return "";
-	switch (content) {
-		case "rank":
-			return input.rank?.display ?? "No Rank";
-		case "rp":
-			return rpFor(input);
-		default:
-			return "";
-	}
-}
-
-/**
- * Lines to paint, top to bottom, with empty ones closed up: hiding the rank name
- * moves the RP into the big first line. Setup, loading and error states keep
- * their own headline and reason so the bar stays readable on a broken profile.
- */
-function linesFor(input: RankFeedbackInput): string[] {
-	if (input.state !== "ready") {
-		return [titleFor(input), messageFor(input)].filter((line) => line.length > 0);
-	}
-	const lines = [input.settings.line1, input.settings.line2]
-		.map((content) => lineText(content, input))
-		.filter((line) => line.length > 0);
-	// Hiding every line would leave a blank bar; the rank name is the useful default.
-	return lines.length > 0 ? lines : [input.rank?.display ?? "No Rank"];
 }
 
 /**
@@ -120,14 +132,15 @@ export function buildRankPresentation(input: RankFeedbackInput): RankPresentatio
 			? FALLBACK_RANK_ICON
 			: (rankIconRelativePath(rank?.slug, "new") ?? FALLBACK_RANK_ICON);
 
-	const lines = linesFor(input);
+	const title = titleFor(input);
+	const subtitle = subtitleFor(input);
 
 	const layout: InfobarLayoutOptions = {
 		showIcon: settings.showIcon,
 		// Stream Deck ignores the per-update alignment on the Neo info bar, so the
 		// alignment is baked into the generated layout instead.
 		align: settings.align,
-		hasSubtitle: lines.length >= 2,
+		hasSubtitle: subtitle.length > 0,
 		titleOffsetX: settings.titleOffsetX,
 		titleOffsetY: settings.titleOffsetY,
 	};
@@ -147,7 +160,7 @@ export function buildRankPresentation(input: RankFeedbackInput): RankPresentatio
 			value: 100,
 		},
 		title: {
-			value: lines[0] ?? "",
+			value: title,
 			color: settings.textColor,
 			alignment: settings.align,
 			font: { size: geometry.title.fontSize, weight: 700 },
@@ -156,7 +169,7 @@ export function buildRankPresentation(input: RankFeedbackInput): RankPresentatio
 
 	if (geometry.subtitle) {
 		feedback.subtitle = {
-			value: lines[1] ?? "",
+			value: subtitle,
 			color: settings.textColor,
 			alignment: settings.align,
 			font: { size: geometry.subtitle.fontSize, weight: 500 },
